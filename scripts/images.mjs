@@ -57,6 +57,14 @@ const SOURCES = [
     widths: [320, 440, 640],
     alpha: false,
   },
+  {
+    // Fundo da cena WebGL. 1280 no celular; 2000 no desktop é o ponto em que
+    // o zoom já foi entregue à esfera procedural, então mais pixels não aparecem.
+    name: 'buraco-negro',
+    from: 'src/assets/buraco-negro.jpg',
+    widths: [1280, 2000],
+    alpha: false,
+  },
 ]
 
 const isStale = (target, master) =>

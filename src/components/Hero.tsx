@@ -1,9 +1,8 @@
-import Starfield from './Starfield'
 import { useParallax } from '../hooks/useParallax'
 import { useMagnetic } from '../hooks/useMagnetic'
 
 /* Variantes geradas por scripts/images.mjs. O recorte tem alpha, então o
-   fallback é PNG quantizado — JPEG apagaria a transparência sobre o starfield. */
+   fallback é PNG quantizado — JPEG apagaria a transparência sobre o buraco negro. */
 const HERO_SRCSET = {
   avif: '/img/hero-640.avif 640w, /img/hero-900.avif 900w, /img/hero-1080.avif 1080w',
   webp: '/img/hero-640.webp 640w, /img/hero-900.webp 900w, /img/hero-1080.webp 1080w',
@@ -46,7 +45,12 @@ export default function Hero() {
 
   return (
     <section className="relative isolate flex min-h-svh items-end overflow-hidden max-[640px]:min-h-[92svh]" id="top">
-      <Starfield />
+      {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
+          fica à direita, atrás do recorte. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
+      />
 
       <span
         className="absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-[58%] animate-watermark-in select-none whitespace-nowrap text-[clamp(120px,21vw,400px)] font-extrabold tracking-[0.01em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.07)] [font-stretch:120%] max-[640px]:top-1/2 max-[640px]:-translate-y-[64%] max-[640px]:text-[20vw] max-[640px]:opacity-45"
