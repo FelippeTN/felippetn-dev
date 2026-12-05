@@ -46,10 +46,11 @@ export default function Hero() {
   return (
     <section className="relative isolate flex min-h-svh items-end overflow-hidden max-[640px]:min-h-[92svh]" id="top">
       {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
-          fica à direita, atrás do recorte. */}
+          fica à direita, atrás do recorte. No celular, sem o recorte, o título
+          atravessa o disco, então a base escurece a largura toda. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(90deg,rgba(5,4,3,0.7)_0%,rgba(5,4,3,0.5)_60%,rgba(5,4,3,0.3)_100%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
       />
 
       <span
@@ -62,10 +63,14 @@ export default function Hero() {
       </span>
 
       <div
-        className="pointer-events-none absolute bottom-0 right-0 z-30 h-[min(88vh,88svh)] w-[min(60vw,1100px)] max-[860px]:w-screen max-[860px]:opacity-35 max-[640px]:bottom-[38svh] max-[640px]:z-0 max-[640px]:h-[60svh] max-[640px]:opacity-40"
+        className="pointer-events-none absolute bottom-0 right-0 z-30 h-[min(88vh,88svh)] w-[min(60vw,1100px)] max-[860px]:hidden"
         aria-hidden="true"
       >
         <picture>
+          {/* No celular a foto sai do hero. Esta source vence as outras abaixo de
+              861px e entrega um GIF vazio inline: sem ela, o navegador baixaria
+              a foto mesmo com o contêiner escondido. */}
+          <source media="(max-width: 860px)" srcSet="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" />
           <source type="image/avif" srcSet={HERO_SRCSET.avif} sizes={HERO_SIZES} />
           <source type="image/webp" srcSet={HERO_SRCSET.webp} sizes={HERO_SIZES} />
           <img
