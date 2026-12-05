@@ -95,11 +95,10 @@ export default function Hero() {
             Felippe Toscano Nalim
           </p>
 
-          {/* "ENGENHEIRO" mede 8.0x o font-size. Em 13vw isso dava 408px numa
-              caixa de 352px no iPhone 14: o wrapper de overflow-hidden da
-              animação cortava o O final, em todo tamanho de celular. 10.5vw
-              mantém a palavra dentro do container de 320px a 640px. */}
-          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(44px,10.6vw,215px)] max-[640px]:text-[clamp(28px,10.5vw,64px)]">
+          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. O wrapper de
+              overflow-hidden da animação corta o que passar do container, então
+              9.1vw mantém a palavra inteira de 320px a 640px. */}
+          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(40px,9.2vw,186px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
             <span className="block overflow-hidden">
               <span className="block animate-line-up [animation-delay:0.6s]">Engenheiro</span>
             </span>
