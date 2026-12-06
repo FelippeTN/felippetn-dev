@@ -48,9 +48,6 @@ export default function Hero() {
         className="absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-[58%] animate-watermark-in select-none whitespace-nowrap text-[clamp(120px,21vw,400px)] font-extrabold tracking-[0.01em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.07)] [font-stretch:120%] max-[640px]:top-1/2 max-[640px]:-translate-y-[64%] max-[640px]:text-[20vw] max-[640px]:opacity-45"
         aria-hidden="true"
       >
-        <span className="block will-change-transform" ref={watermark}>
-          FELIPPE
-        </span>
       </span>
 
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">

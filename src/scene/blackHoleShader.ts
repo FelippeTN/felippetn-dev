@@ -22,7 +22,8 @@ export const blackHoleFragment = /* glsl */ `
   uniform float uPlanetR;   // raio do planeta (idem)
   uniform vec2 uRing;       // centro da sombra do buraco negro
   uniform float uRingR;
-  uniform float uZoom;      // ~0.65 .. ~70
+  uniform float uZoom;      // ~0.7 .. ~70
+  uniform float uFar;       // 1 longe (zoom < 1) .. 0 a partir de zoom 1
   uniform float uSphere;    // 0..1: foto -> esfera procedural
   uniform float uDive;      // 0..1: mergulho na atmosfera
   uniform float uDim;       // escurecimento para legibilidade do conteúdo
@@ -33,21 +34,31 @@ export const blackHoleFragment = /* glsl */ `
 
   ${noise}
 
-  vec3 sampleImg(vec2 q) {
+  vec2 imgUv(vec2 q) {
     vec2 uv = q / vec2(uImgAspect, 1.0) + 0.5;
     // A textura vem de ImageBitmap sem flip: y da imagem cresce para baixo
-    uv.y = 1.0 - uv.y;
-    // Com zoom < 1 a foto não cobre a tela: as bordas somem no preto do espaço
-    vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.1), uv) * smoothstep(vec2(0.0), vec2(0.06, 0.1), 1.0 - uv);
-    return texture2D(uTex, clamp(uv, 0.001, 0.999)).rgb * e.x * e.y;
+    return vec2(uv.x, 1.0 - uv.y);
+  }
+
+  vec3 tex(vec2 q) {
+    return texture2D(uTex, clamp(imgUv(q), 0.001, 0.999)).rgb;
   }
 
   const float FLOW_T = 2.5;
   // Faixa plana do disco na foto: um ponto sobre ela e a direção (sobe ~17°)
   const vec2 BAND_P = vec2(0.083, -0.111);
   const vec2 BAND_DIR = vec2(0.958, 0.287);
+  // De longe, em tela larga, a sombra fica este tanto à direita do centro
+  const float FAR_SHIFT = 0.45;
 
-  // Onde buscar a cor em q depois de s segundos de giro.
+  // 1 dentro da foto, 0 fora, com borda suave
+  float inside(vec2 q) {
+    vec2 uv = imgUv(q);
+    vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.1), uv) * smoothstep(vec2(0.0), vec2(0.06, 0.1), 1.0 - uv);
+    return e.x * e.y;
+  }
+
+  // Onde buscar a cor em q (coordenadas da foto) depois de s segundos de giro.
   // Anel em volta da sombra: rotação anti-horária, mais rápida perto da borda.
   // Faixa plana: desliza em direção ao buraco, como a frente do disco passando.
   vec2 flow(vec2 q, float s) {
@@ -69,6 +80,42 @@ export const blackHoleFragment = /* glsl */ `
     return mix(q, moved, keep);
   }
 
+  // A foto corta o anel no topo e à direita. O que falta sai da própria foto:
+  // - à direita do eixo perpendicular à faixa, a foto espelhada nesse eixo
+  //   (a faixa e os arcos se reencaixam, como no Gargantua simétrico);
+  // - acima do topo da foto, o arco do mesmo raio no ponto mais alto que ela
+  //   ainda cobre, esticado ao longo do círculo: os arcos são concêntricos,
+  //   então o halo fecha liso, sem emendas.
+  vec3 sampleImg(vec2 q, float s) {
+    vec3 c0 = tex(flow(q, s));
+    float w0 = inside(q);
+    if (w0 >= 0.999) return c0;
+
+    vec2 d = q - uRing;
+    float r = length(d);
+    float side = dot(d, BAND_DIR);
+    bool mir = side > 0.0;
+    vec2 dl = mir ? d - 2.0 * side * BAND_DIR : d;
+    // Altura máxima (relativa à sombra) com a foto inteira, fora da borda suave
+    float topY = 0.39 - uRing.y;
+    // O espelho estende a faixa até longe; o halo esticado some logo depois do anel
+    float base = mir ? 1.0 - smoothstep(0.9, 1.3, r) : 1.0;
+    float fade = mix(base, 1.0 - smoothstep(0.55, 0.75, r), smoothstep(topY - 0.12, topY, dl.y));
+    if (dl.y > topY) {
+      float ph = 3.14159265 - asin(min(topY / r, 1.0));
+      dl = r * vec2(cos(ph), sin(ph));
+    }
+    vec2 qk = uRing + dl;
+    // O espelho inverte o sentido do giro: o tempo corre ao contrário nele
+    float sk = mir ? -s : s;
+    vec3 c = tex(flow(qk, sk));
+    // Sem cópia do planetinha no espelho: perto dela, troca pelo céu 0.25 rad
+    // acima (horário) no mesmo raio, que tem o mesmo brilho do halo
+    float n = 1.0 - smoothstep(uPlanetR * 4.0, uPlanetR * 7.0, length(qk - uFocus));
+    if (n > 0.0) c = mix(c, tex(flow(uRing + mat2(0.9689, -0.2474, 0.2474, 0.9689) * dl, sk)), n);
+    return c0 * w0 + c * inside(qk) * fade * (1.0 - w0);
+  }
+
   void main() {
     float screenAspect = uRes.x / uRes.y;
     vec2 p = (vUv - 0.5) * vec2(screenAspect, 1.0);
@@ -80,7 +127,12 @@ export const blackHoleFragment = /* glsl */ `
     // posição na tela do planeta = cover * z * c * (1 - w) = cover * c / sqrt(z)
     float z = uZoom;
     float w = 1.0 - pow(max(z, 1.0), -1.5);
-    vec2 q = uFocus * w + p / (cover * z);
+    // Longe (uFar = 1): a câmera recua, deita a faixa do disco na horizontal
+    // e põe o buraco negro inteiro na tela, um pouco à direita do centro.
+    float th = atan(BAND_DIR.y, BAND_DIR.x) * uFar;
+    // Tela estreita (celular em pé): sem deslocamento, o buraco negro fica no centro
+    vec2 farCenter = uRing - FAR_SHIFT * smoothstep(0.75, 1.3, screenAspect) * BAND_DIR;
+    vec2 q = uFocus * w + farCenter * uFar + mat2(cos(th), sin(th), -sin(th), cos(th)) * p / (cover * z);
 
     // Parallax do mouse: some conforme o zoom aumenta
     q += uMouse * vec2(0.012, 0.008) / z;
@@ -90,10 +142,16 @@ export const blackHoleFragment = /* glsl */ `
     float ph0 = fract(uTime / FLOW_T);
     float ph1 = fract(uTime / FLOW_T + 0.5);
     vec3 col = mix(
-      sampleImg(flow(q, (ph0 - 0.5) * FLOW_T)),
-      sampleImg(flow(q, (ph1 - 0.5) * FLOW_T)),
+      sampleImg(q, (ph0 - 0.5) * FLOW_T),
+      sampleImg(q, (ph1 - 0.5) * FLOW_T),
       abs(1.0 - 2.0 * ph0)
     );
+
+    // De longe, o céu acima da faixa apaga com a distância da sombra: some a
+    // borda reta do topo da foto (e do seu espelho)
+    vec2 dSky = q - uRing;
+    float hSky = dot(dSky, vec2(-BAND_DIR.y, BAND_DIR.x));
+    col *= 1.0 - uFar * smoothstep(0.6, 0.95, length(dSky)) * smoothstep(0.05, 0.3, hSky);
 
     // Cintilação do disco: ruído escorrendo ao longo do disco, só onde já é claro
     float lum = dot(col, vec3(0.299, 0.587, 0.114));

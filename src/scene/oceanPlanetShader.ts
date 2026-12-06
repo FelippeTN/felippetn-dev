@@ -3,24 +3,22 @@ import { fullscreenVertex, noise } from './glsl'
 /**
  * Passe 2: a chegada. Um mundo oceânico raso, original e 100% procedural.
  *
- * - Mar: heightfield analítico (poucas senoides direcionais), sem textura.
- * - Onda gigante: crista gaussiana assimétrica que avança até a câmera.
- *   Posição e altura vêm prontas do JS (uWaveZ, uWaveH), o shader não
- *   precisa saber do ciclo.
+ * - Mar: soma de ondas direcionais de seno exponencial (cristas pontudas,
+ *   cavados largos), cada uma na velocidade da dispersão de águas profundas
+ *   (ω = √(g·k)), com o domínio arrastado pela onda anterior para as cristas
+ *   se agruparem como no mar de verdade. Poucas oitavas na geometria,
+ *   muitas na normal, que sai analítica (sem diferenças finitas).
  * - Céu: névoa quente + buraco negro estilizado sobre o horizonte.
  *
- * Custo: um raymarch curto (no máximo 48 passos, cada um com uma exp e três
- * senos) e o detalhe fino só na normal. Roda num render target de resolução
- * reduzida e é ampliado por cima do passe 1.
+ * Custo: interseção com o plano + 4 passos de Newton (5 oitavas cada) e o
+ * detalhe fino (até 32 oitavas) só na normal, menos com a distância. Roda num
+ * render target cuja escala cai sozinha se os frames ficarem lentos.
  */
 export const oceanFragment = /* glsl */ `
   precision highp float;
 
   uniform vec2 uRes;
   uniform float uTime;
-  uniform float uWaveZ;   // distância da crista até a câmera
-  uniform float uWaveH;   // altura da crista
-  uniform float uMist;    // véu de spray (reinício do ciclo)
   uniform vec2 uMouse;
   uniform float uAlpha;
 
@@ -33,57 +31,128 @@ export const oceanFragment = /* glsl */ `
   const vec3 WATER = vec3(0.06, 0.09, 0.1);
   const vec3 BH_DIR = vec3(0.34, 0.16, 0.925);
 
-  float swell(vec2 xz) {
-    float t = uTime;
-    float h = 0.0;
-    h += 0.08 * sin(dot(xz, vec2(0.11, 0.21)) + t * 0.8);
-    h += 0.045 * sin(dot(xz, vec2(-0.27, 0.17)) + t * 1.15);
-    h += 0.025 * sin(dot(xz, vec2(0.46, -0.33)) + t * 1.7);
-    return h;
-  }
+  // Gravidade de Miller: ~130% da Terra
+  const float G = 12.7;
+  const float SEA_AMP = 0.9;
+  const vec3 SSS_COL = vec3(0.1, 0.26, 0.22);
+  const vec3 SUN_COL = vec3(1.0, 0.82, 0.58);
 
-  float bigWave(vec2 xz) {
-    float d = xz.y - uWaveZ;
-    // Face frontal (voltada para a câmera) bem mais íngreme que as costas
-    float w = d < 0.0 ? 7.0 : 26.0;
-    float bend = 0.86 + 0.14 * sin(xz.x * 0.018 + 1.3);
-    return uWaveH * bend * exp(-d * d / (w * w));
+  // x: altura normalizada (0..1), yz: gradiente. 'count' oitavas.
+  vec3 waves(vec2 p, int count) {
+    float freq = 0.16;
+    float amp = 1.0;
+    float seed = 0.0;
+    float wsum = 0.0;
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 32; i++) {
+      if (i >= count) break;
+      vec2 d = vec2(sin(seed), cos(seed));
+      float x = dot(d, p) * freq - sqrt(G * freq) * uTime;
+      float w = exp(sin(x) - 1.0);
+      float dw = w * cos(x);
+      acc.x += w * amp;
+      acc.yz += d * (dw * freq * amp);
+      // Arrasto: as ondas menores escorregam para as cristas das maiores
+      p -= d * (dw * amp * 0.22 / freq * 0.16);
+      wsum += amp;
+      freq *= 1.19;
+      amp *= 0.82;
+      seed += 1232.4;
+    }
+    return acc / wsum;
   }
 
   float height(vec2 xz) {
-    return bigWave(xz) + swell(xz);
+    return SEA_AMP * waves(xz, 5).x;
+  }
+
+  // ---- Buraco negro ----
+  // Modelo 2D barato de um disco fino visto quase de lado, no plano da tela
+  // do buraco negro (s, raio da sombra R):
+  //   - metade de trás do disco: elipse acima da linha central;
+  //   - imagem dobrada pela lente: a metade de trás reaparece como um arco
+  //     por cima da sombra (e, mais fraca, por baixo);
+  //   - metade da frente: elipse abaixo da linha, opaca, cobre a sombra;
+  //   - anel de fótons fino na borda da sombra.
+  // Doppler: o lado que vem na nossa direção (esquerda) brilha mais.
+  const float BH_R = 0.075;
+  const float BH_INC = 0.13;           // seno da inclinação do disco
+  const float BH_RIN = BH_R * 1.6;     // borda interna (órbita estável)
+  const float BH_ROUT = BH_R * 3.6;
+  const vec3 DISK_HOT = vec3(1.0, 0.93, 0.8);
+  const vec3 DISK_WARM = vec3(1.0, 0.56, 0.26);
+
+  // q: coordenadas no plano do disco; devolve emissão (rgb) e opacidade (a)
+  vec4 disk(vec2 q) {
+    float rho = max(length(q), 1e-4);
+    float edge = smoothstep(BH_RIN * 0.96, BH_RIN * 1.12, rho) * (1.0 - smoothstep(BH_ROUT * 0.55, BH_ROUT, rho));
+    if (edge <= 0.0) return vec4(0.0);
+    float k = BH_RIN / rho;
+    // Rotação diferencial (Kepler): o gás de dentro gira mais rápido
+    float ang = uTime * 0.6 * k * sqrt(k);
+    vec2 d = q / rho;
+    vec2 dr = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
+    float lr = log(rho) * 16.0;
+    // Faixas finas em raio, alongadas na direção da órbita; sem costura no ângulo
+    float gas = fbm3(vec2(lr, dr.x * 2.2 + 3.0)) * fbm3(vec2(lr + 5.3, dr.y * 2.2));
+    gas = 0.45 + 2.0 * gas;
+    float dop = 1.0 - 0.4 * d.x;
+    dop *= dop;
+    float heat = pow(k, 1.7);
+    vec3 tint = mix(DISK_WARM, DISK_HOT, clamp(heat * 0.9 + 0.25 * (dop - 1.0), 0.0, 1.0));
+    return vec4(tint * edge * heat * gas * dop * 1.7, edge);
+  }
+
+  // rgb: luz somada ao céu; a: quanto do céu atrás fica escondido
+  vec4 blackHole(vec3 rd) {
+    vec3 bh = normalize(BH_DIR);
+    float fwd = dot(rd, bh);
+    if (fwd <= 0.0) return vec4(0.0);
+    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), bh));
+    vec3 up = cross(bh, right);
+    vec2 s = vec2(dot(rd, right), dot(rd, up)) / max(fwd, 0.05);
+    // Disco levemente girado na tela: menos "Saturno de livro"
+    s = vec2(s.x * 0.996 + s.y * 0.09, s.y * 0.996 - s.x * 0.09);
+    float r = length(s);
+
+    // Brilho difuso: espalhamento da luz do disco na atmosfera
+    float shadow = smoothstep(BH_R * 1.004, BH_R * 0.985, r);
+    vec3 glow = DISK_WARM * (0.2 * exp(-max(r - BH_R, 0.0) * 9.0) + 0.06 * exp(-r * 2.5)) * (1.0 - shadow);
+    if (r > BH_ROUT * 1.25 && abs(s.y) > BH_INC * BH_ROUT * 1.2) return vec4(glow, 0.0);
+
+    vec2 q = vec2(s.x, s.y / BH_INC);
+
+    // Metade de trás, vista direto dos lados da sombra
+    // Transição suave na linha central, sem degrau entre as duas metades
+    float half_ = smoothstep(-0.004, 0.004, s.y);
+    vec4 dq = disk(q);
+    vec4 back = dq * half_ * (1.0 - shadow);
+
+    // Imagem da lente: o arco que contorna a sombra
+    float lrho = BH_RIN + (r - BH_R * 1.05) / (BH_R * 0.65) * (BH_ROUT - BH_RIN);
+    float side = s.y / max(r, 1e-4);
+    float lw = mix(0.32, 1.0, smoothstep(-0.25, 0.45, side)) * smoothstep(BH_R * 1.03, BH_R * 1.09, r);
+    vec4 lens = disk(s / max(r, 1e-4) * lrho) * lw;
+
+    // Anel de fótons: luz que deu voltas no buraco negro antes de escapar
+    float ring = exp(-pow((r - BH_R * 1.03) / (BH_R * 0.022), 2.0));
+
+    // Metade da frente: opaca, passa por cima de tudo
+    vec4 front = dq * (1.0 - half_);
+    float fa = clamp(front.a * 1.4, 0.0, 1.0);
+
+    vec3 light = glow + (back.rgb + lens.rgb + DISK_HOT * ring * 1.3) * (1.0 - fa) + front.rgb;
+    return vec4(light, shadow * (1.0 - fa));
+  }
+
+  vec3 skyBase(vec3 rd) {
+    float y = max(rd.y, 0.0);
+    return mix(SKY_HZN, SKY_TOP, pow(y, 0.55));
   }
 
   vec3 sky(vec3 rd) {
-    float y = max(rd.y, 0.0);
-    vec3 col = mix(SKY_HZN, SKY_TOP, pow(y, 0.55));
-
-    // Buraco negro estilizado: sombra, anel fino e o disco visto quase de lado
-    vec3 bh = normalize(BH_DIR);
-    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), bh));
-    vec3 up = cross(bh, right);
-    vec2 s = vec2(dot(rd, right), dot(rd, up)) / max(dot(rd, bh), 0.05);
-    float r = length(s);
-    const float R = 0.075;
-
-    vec3 hot = vec3(1.0, 0.84, 0.62);
-    // Brilho difuso que esquenta o céu em volta
-    col += hot * 0.22 * exp(-max(r - R, 0.0) * 6.0);
-    // Disco frontal: faixa fina que atravessa a sombra, mais clara à esquerda
-    float flow = fbm3(vec2(s.x * 26.0 - uTime * 0.5, s.y * 60.0));
-    float band = exp(-pow(s.y / (0.006 + 0.01 * abs(s.x)), 2.0)) * smoothstep(0.55, 0.05, abs(s.x));
-    band *= (0.65 + 0.5 * flow) * (1.0 + 0.7 * smoothstep(0.0, 0.3, -s.x));
-    // Parte de trás do disco, dobrada por cima e por baixo da sombra
-    float arcTop = exp(-pow((r - R * 1.32) / 0.012, 2.0)) * smoothstep(-0.03, 0.05, s.y);
-    float arcBot = exp(-pow((r - R * 1.18) / 0.006, 2.0)) * smoothstep(0.03, -0.05, s.y) * 0.45;
-    float ring = exp(-pow((r - R * 1.04) / 0.0025, 2.0));
-    float shadow = smoothstep(R, R - 0.004, r);
-
-    col = mix(col, vec3(0.012, 0.01, 0.01), shadow);
-    col += hot * (arcTop * 1.3 + arcBot + ring * 1.2) * (0.8 + 0.3 * flow);
-    col += hot * band * 1.7;
-
-    return col;
+    vec4 b = blackHole(rd);
+    return skyBase(rd) * (1.0 - b.a) + b.rgb;
   }
 
   void main() {
@@ -93,57 +162,17 @@ export const oceanFragment = /* glsl */ `
     // Câmera rente à água, balançando devagar
     float bob = 0.18 * sin(uTime * 0.55);
     vec3 ro = vec3(uMouse.x * 0.6, 1.6 + bob, 0.0);
-    float maxH = uWaveH + 0.3;
     vec3 rd = normalize(vec3(p.x + uMouse.x * 0.05, p.y - 0.06 + uMouse.y * 0.03 + bob * 0.02, 1.35));
 
     // ---- Interseção ----
-    // Fora da faixa da onda gigante o mar é praticamente um plano (swell de
-    // ~0.2): resolve analiticamente. Só a faixa da onda é marchada, então os
-    // passos vão todos para onde a geometria realmente muda.
-    float zA = uWaveZ - 24.0;
-    float zB = uWaveZ + 80.0;
-    float tA = rd.z > 0.0 ? max((zA - ro.z) / rd.z, 0.0) : 1e5;
-    float tB = rd.z > 0.0 ? (zB - ro.z) / rd.z : 1e5;
-    float tPlane = rd.y < 0.0 ? ro.y / -rd.y : 1e5;
-
-    float t = 1e5;
-    bool hit = false;
-    if (tPlane < tA) {
-      // Mar raso: plano + 2 passos de Newton contra o swell
-      t = tPlane;
-      hit = true;
-      for (int i = 0; i < 2; i++) {
+    // O mar é quase um plano (ondas de ~0.8): plano + passos de Newton.
+    // Rente ao horizonte a névoa já cobre tudo, e o Newton divergiria.
+    float t = rd.y < 0.0 ? ro.y / -rd.y : 1e5;
+    bool hit = t < 1200.0;
+    if (hit && t < 400.0) {
+      for (int i = 0; i < 4; i++) {
         vec3 pos = ro + rd * t;
         t += (pos.y - height(pos.xz)) / -rd.y * 0.8;
-      }
-    } else if (tA < 1e4) {
-      float tEnd = min(tB, 1200.0);
-      float minStep = (tEnd - tA) / 90.0;
-      float tPrev = tA;
-      float tt = tA;
-      for (int i = 0; i < 44; i++) {
-        vec3 pos = ro + rd * tt;
-        float dy = pos.y - height(pos.xz);
-        if (dy < 0.0) { hit = true; break; }
-        if (pos.y > maxH && rd.y > 0.0) break;
-        if (tt > tEnd) break;
-        tPrev = tt;
-        tt += max(dy * 0.5, minStep);
-      }
-      if (hit) {
-        // Bissecção entre o último ponto acima e o primeiro abaixo: sem
-        // ela, cada passo vira uma faixa visível na face da onda.
-        float lo = tPrev;
-        float hi = tt;
-        for (int i = 0; i < 6; i++) {
-          float mid = 0.5 * (lo + hi);
-          vec3 pos = ro + rd * mid;
-          if (pos.y - height(pos.xz) < 0.0) hi = mid; else lo = mid;
-        }
-        t = hi;
-      } else if (tPlane < 1e4) {
-        t = max(tPlane, tB);
-        hit = true;
       }
     }
 
@@ -151,39 +180,54 @@ export const oceanFragment = /* glsl */ `
     float fogT = t;
     if (hit) {
       vec3 pos = ro + rd * t;
-      // Normal com detalhe fino extra (só aqui, fora do loop)
-      vec2 e = vec2(0.06 + 0.002 * t, 0.0);
-      float detail = 0.012 * (fbm3(pos.xz * 1.3 + uTime * 0.3) - 0.5);
-      float hx = height(pos.xz + e.xy) - height(pos.xz - e.xy);
-      float hz = height(pos.xz + e.yx) - height(pos.xz - e.yx);
-      vec3 n = normalize(vec3(-hx, 2.0 * e.x, -hz) + vec3(detail, 0.0, detail));
+      vec3 L = normalize(BH_DIR);
+      // Pegada do pixel: cresce com a distância e com o ângulo rasante.
+      // Controla oitavas, achatamento da normal e rugosidade (anti-serrilhado).
+      float far = clamp(t / 450.0 + 0.012 / max(-rd.y, 0.012), 0.0, 1.0);
 
-      float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+      // Normal analítica: menos oitavas longe, para não serrilhar.
+      // Ganho só na normal: inclinações de mar real com amplitude baixa.
+      int oct = int(mix(32.0, 9.0, sqrt(far)));
+      vec3 wv = waves(pos.xz, oct);
+      vec2 gw = SEA_AMP * 2.2 * wv.yz;
+      vec3 n = normalize(vec3(-gw.x, 1.0, -gw.y));
+      // Longe, a média das microfacetas tende ao plano
+      n = normalize(mix(n, vec3(0.0, 1.0, 0.0), far * 0.5));
+
+      float ndv = max(dot(n, -rd), 0.0);
+      float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
       vec3 rr = reflect(rd, n);
       rr.y = abs(rr.y);
       // Reflexo um pouco lavado: a água rasa e agitada não espelha a sombra
       // do buraco negro com contraste total.
-      vec3 refl = mix(sky(rr), SKY_HZN * 0.9, 0.3);
-      col = mix(WATER, refl, fres);
+      vec3 refl = mix(sky(rr), SKY_HZN * 0.9, 0.25);
 
-      // Luz atravessando a face da onda (água fina e translúcida perto da crista)
-      float hb = bigWave(pos.xz) / max(uWaveH, 0.001);
-      col += vec3(0.08, 0.14, 0.13) * smoothstep(0.25, 0.85, hb) * max(dot(-rd, n), 0.0);
+      // Corpo da água: mais claro e esverdeado nas cristas finas
+      float crest = wv.x;
+      float diff = 0.5 + 0.5 * dot(n, L);
+      vec3 body = WATER * (0.6 + 0.6 * diff);
+      // Luz do céu nas facetas voltadas para cima
+      body += SKY_HZN * 0.1 * pow(max(n.y, 0.0), 2.0);
+      float back = pow(max(dot(rd, L), 0.0), 4.0);
+      float thin = 0.35 * smoothstep(0.35, 0.9, crest) * (1.0 - far);
+      body += SSS_COL * thin * (0.35 + 1.2 * back) * (0.4 + 0.6 * ndv);
 
-      // Face da onda: água escorrendo (estrias verticais) e a crista contra a luz
-      float front = smoothstep(uWaveZ + 4.0, uWaveZ - 2.0, pos.z);
-      float streak = fbm3(vec2(pos.x * 0.18, pos.y * 0.45 + uTime * 0.9));
-      float face = smoothstep(0.12, 0.7, hb) * front;
-      col = mix(col, col * 0.7 + vec3(0.1, 0.15, 0.14) * (0.4 + streak), face * 0.7);
-      col += vec3(1.0, 0.86, 0.66) * 0.25 * smoothstep(0.88, 1.0, hb) * front;
+      col = mix(body, refl, fres);
 
-      // Espuma na crista e na base
-      float foamN = fbm3(pos.xz * vec2(0.35, 0.9) + vec2(0.0, uTime * 0.6));
-      float foam = smoothstep(0.78, 0.97, hb) * smoothstep(0.35, 0.65, foamN);
-      foam += smoothstep(0.08, 0.0, abs(hb - 0.06)) * 0.3 * foamN;
-      col = mix(col, vec3(0.88, 0.88, 0.86), clamp(foam, 0.0, 1.0));
+      // Brilho do disco na água: especular normalizado; a rugosidade cresce
+      // com a distância para o rastro de luz alargar em vez de piscar
+      vec3 hv = normalize(L - rd);
+      float rough = mix(0.06, 0.22, far);
+      float shin = 2.0 / (rough * rough);
+      float spec = pow(max(dot(n, hv), 0.0), shin) * (shin + 8.0) / 25.0;
+      col += SUN_COL * min(spec * fres, 3.0) * 0.55;
+
+      // Espuma: carneirinhos nas cristas
+      float foamN = fbm3(pos.xz * vec2(1.1, 2.6) + vec2(0.0, uTime * 0.9));
+      float foam = smoothstep(0.82, 0.98, crest) * smoothstep(0.45, 0.8, foamN) * 0.6 * (1.0 - far);
+      col = mix(col, vec3(0.86, 0.86, 0.84) * (0.75 + 0.25 * diff), clamp(foam, 0.0, 1.0));
     } else {
-      col = sky(rd);
+      col = skyBase(rd);
       fogT = 1200.0;
     }
 
@@ -191,24 +235,17 @@ export const oceanFragment = /* glsl */ `
     float fog = 1.0 - exp(-fogT * 0.0042);
     col = mix(col, SKY_HZN * 0.92, fog * 0.85);
 
-    // Spray subindo da crista: véu calculado onde o raio cruza o plano da onda
-    if (rd.z > 0.0 && uWaveH > 1.0) {
-      float tz = (uWaveZ - ro.z) / rd.z;
-      if (tz > 0.0 && (!hit || tz < t + 8.0)) {
-        float yz = ro.y + rd.y * tz;
-        float above = (yz - uWaveH * 0.92) / (uWaveH * 0.35);
-        float sprayN = fbm3(vec2((ro.x + rd.x * tz) * 0.08, yz * 0.12 - uTime * 0.5));
-        float spray = exp(-max(above, 0.0) * 2.5) * step(-0.4, above) * smoothstep(0.3, 0.7, sprayN);
-        col = mix(col, vec3(0.82, 0.8, 0.77), spray * 0.65);
-      }
+    // O buraco negro fica acima da névoa: só um véu leve por cima dele
+    if (!hit) {
+      vec4 b = blackHole(rd);
+      col = mix(col, vec3(0.008, 0.007, 0.006), b.a * 0.94) + b.rgb * 0.85;
     }
-
-    // Véu de reinício do ciclo
-    col = mix(col, SKY_HZN * 1.05, uMist);
 
     // Tonemap leve + grão de cor quente
     col = col / (1.0 + col * 0.35);
     col = pow(col, vec3(0.95, 1.0, 1.04));
+
+    col += (hash12(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) / 255.0;
 
     gl_FragColor = vec4(col, uAlpha);
   }

@@ -193,13 +193,23 @@
   z-index: -1;
   pointer-events: none;
   background-color: var(--color-bg);
+  /* Primeiro quadro do shader (de longe, faixa deitada, anel completo),
+     pré-renderizado: o canvas entra por cima sem a imagem pular. */
   background-image: image-set(
-    url('/img/buraco-negro-1280.avif') type('image/avif'),
-    url('/img/buraco-negro-1280.webp') type('image/webp'),
-    url('/img/buraco-negro-1280.jpg') type('image/jpeg')
+    url('/img/buraco-negro-longe-1280.avif') type('image/avif'),
+    url('/img/buraco-negro-longe-1280.webp') type('image/webp'),
+    url('/img/buraco-negro-longe-1280.jpg') type('image/jpeg')
   );
   background-size: cover;
   background-position: center;
+}
+
+/* Em tela estreita o shader centra o buraco negro; o pôster foi renderizado
+   com ele à direita, então o recorte acompanha até ele. */
+@media (max-aspect-ratio: 3/4) {
+  .space-bg {
+    background-position: 75% center;
+  }
 }
 
 .space-bg__dim {

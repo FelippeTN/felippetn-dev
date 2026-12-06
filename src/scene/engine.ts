@@ -18,7 +18,7 @@ import { oceanFragment } from './oceanPlanetShader'
  *
  * Três shaders em um único quad de tela cheia:
  *   1. buraco negro (foto + zoom + esfera procedural) direto no canvas;
- *   2. oceano, num render target de resolução reduzida;
+ *   2. oceano, num render target (escala cai sozinha se ficar lento);
  *   3. cópia do render target por cima do canvas, com alpha.
  *
  * O loop só existe enquanto há algo a fazer: o progresso ainda está
@@ -43,12 +43,12 @@ export type Engine = {
 const IMG_ASPECT = 2560 / 1440
 const FOCUS = new Vector2((1115 / 2560 - 0.5) * IMG_ASPECT, 0.5 - 509 / 1440)
 const PLANET_R = 25 / 1440
-const RING = new Vector2((0.85 - 0.5) * IMG_ASPECT, 0.5 - 0.373)
-const RING_R = 0.28
+// Anel de fótons medido na foto de 1280x720: centro (1129, 257), raio 237px
+const RING = new Vector2((1129 / 1280 - 0.5) * IMG_ASPECT, 0.5 - 257 / 720)
+const RING_R = 237 / 720
 const ZOOM_MAX = 70
 // Abaixo de 1: o buraco negro começa longe, menor, sem ofuscar o hero
-const ZOOM_START = 0.65
-const WAVE_PERIOD = 16
+const ZOOM_START = 0.7
 
 const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1)
 const smooth = (a: number, b: number, v: number) => {
@@ -111,6 +111,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       uRing: { value: RING },
       uRingR: { value: RING_R },
       uZoom: { value: ZOOM_START },
+      uFar: { value: 1 },
       uSphere: { value: 0 },
       uDive: { value: 0 },
       uDim: { value: 1 },
@@ -128,9 +129,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     uniforms: {
       uRes: { value: oceanRes },
       uTime: { value: 0 },
-      uWaveZ: { value: 300 },
-      uWaveH: { value: 10 },
-      uMist: { value: 0 },
       uMouse: { value: mouse },
       uAlpha: { value: 1 },
     },
@@ -162,7 +160,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   quad.frustumCulled = false
 
   // Escala do oceano: abaixa sozinha se os frames ficarem lentos
-  let oceanScale = coarse ? 0.5 : 0.75
+  let oceanScale = coarse ? 0.5 : 1
   let texture: Texture | null = null
   let disposed = false
 
@@ -185,7 +183,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   let raf = 0
   let lastRender = 0
   let startTime = performance.now()
-  // Movimento reduzido: um frame parado e bonito da onda, sem ciclo
+  // Movimento reduzido: um frame parado do mar
   const frozenTime = 6.2
 
   // Janela de medição para a qualidade adaptativa
@@ -204,6 +202,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
     const u = blackHole.uniforms
     u.uZoom.value = zoom
+    u.uFar.value = clamp01((1 - zoom) / (1 - ZOOM_START))
     u.uSphere.value = smooth(1.4, 4, zoom)
     u.uDive.value = dive
     u.uDim.value = Math.min(dim, 1)
@@ -216,13 +215,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     }
 
     if (oceanAlpha > 0) {
-      const phase = (time / WAVE_PERIOD) % 1
-      const approach = smooth(0, 0.9, phase)
-      const o = ocean.uniforms
-      o.uTime.value = time
-      o.uWaveZ.value = 380 - (380 - 30) * approach
-      o.uWaveH.value = 6 + 30 * smooth(0, 0.6, phase)
-      o.uMist.value = phase > 0.5 ? smooth(0.9, 0.97, phase) : 1 - smooth(0, 0.05, phase)
+      ocean.uniforms.uTime.value = time
       renderer.setRenderTarget(target)
       quad.material = ocean
       renderer.render(quad, camera)
