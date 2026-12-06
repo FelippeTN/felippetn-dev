@@ -32,7 +32,7 @@ export default function Hero() {
   const cta = useMagnetic<HTMLAnchorElement>(0.4)
 
   return (
-    <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:min-h-[92svh] max-[640px]:items-end" id="top">
+    <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:items-start max-[640px]:pt-[clamp(112px,17svh,160px)]" id="top">
       {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
           fica à direita. No celular o título atravessa o disco, então a base
           escurece a largura toda. */}
@@ -48,7 +48,7 @@ export default function Hero() {
       </span>
 
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
-        <div className="relative max-[640px]:pb-16">
+        <div className="relative">
           {/* Teste: o cargo é o protagonista e o nome vira a linha de cima. */}
           <p className="mb-[clamp(24px,4vh,48px)] flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
             <span>
