@@ -182,10 +182,9 @@
 
 /* ============ Cena de fundo (SpaceCanvas) ============
 
-   A foto em CSS é o primeiro paint e o fallback. O canvas WebGL entra por
-   cima com fade quando o primeiro frame fica pronto (.is-live). Sem WebGL,
-   a camada --dim escurece a foto conforme o scroll, para o texto continuar
-   legível sobre o disco claro. */
+   Os gradientes em CSS são o primeiro paint e o fallback. O canvas WebGL
+   entra por cima com fade quando o primeiro frame fica pronto (.is-live).
+   Sem WebGL, a camada --dim escurece o fundo conforme o scroll. */
 
 .space-bg {
   position: fixed;
@@ -193,22 +192,21 @@
   z-index: -1;
   pointer-events: none;
   background-color: var(--color-bg);
-  /* Primeiro quadro do shader (de longe, faixa deitada, anel completo),
-     pré-renderizado: o canvas entra por cima sem a imagem pular. */
-  background-image: image-set(
-    url('/img/buraco-negro-longe-1280.avif') type('image/avif'),
-    url('/img/buraco-negro-longe-1280.webp') type('image/webp'),
-    url('/img/buraco-negro-longe-1280.jpg') type('image/jpeg')
-  );
-  background-size: cover;
-  background-position: center;
+  /* Placeholder do primeiro paint e fallback sem WebGL: um esboço do buraco
+     negro só com gradientes (sombra, anel e disco), sem baixar nada. */
+  background-image:
+    radial-gradient(circle at var(--bh-x) var(--bh-y), #000 0 5.2vmin, transparent 5.6vmin),
+    radial-gradient(circle at var(--bh-x) var(--bh-y), rgba(255, 214, 160, 0.55) 5.4vmin, transparent 6.4vmin),
+    radial-gradient(ellipse 34vmin 7vmin at var(--bh-x) calc(var(--bh-y) + 0.6vmin), rgba(255, 170, 90, 0.55), rgba(160, 70, 25, 0.25) 55%, transparent 75%),
+    radial-gradient(circle at var(--bh-x) var(--bh-y), rgba(255, 140, 60, 0.16), transparent 45vmin);
+  --bh-x: 69%;
+  --bh-y: 58%;
 }
 
-/* Em tela estreita o shader centra o buraco negro; o pôster foi renderizado
-   com ele à direita, então o recorte acompanha até ele. */
+/* Em tela estreita o shader centraliza o buraco negro */
 @media (max-aspect-ratio: 3/4) {
   .space-bg {
-    background-position: 85% center;
+    --bh-x: 50%;
   }
 }
 

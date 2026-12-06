@@ -57,23 +57,6 @@ const SOURCES = [
     widths: [320, 440, 640],
     alpha: false,
   },
-  {
-    // Fundo da cena WebGL. 1280 no celular; 2000 no desktop é o ponto em que
-    // o zoom já foi entregue à esfera procedural, então mais pixels não aparecem.
-    name: 'buraco-negro',
-    from: 'src/assets/buraco-negro.jpg',
-    widths: [1280, 2000],
-    alpha: false,
-  },
-  {
-    // Pôster CSS do fundo: o primeiro quadro do shader, de longe. Renderizado
-    // fora do site a partir de buraco-negro.jpg; se ZOOM_START, FAR_SHIFT ou o
-    // preenchimento do anel mudarem, ele precisa ser refeito.
-    name: 'buraco-negro-longe',
-    from: 'src/assets/buraco-negro-longe.jpg',
-    widths: [1280],
-    alpha: false,
-  },
 ]
 
 const isStale = (target, master) =>

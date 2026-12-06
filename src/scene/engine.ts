@@ -2,10 +2,8 @@ import {
   Camera,
   LinearFilter,
   Mesh,
-  NoColorSpace,
   PlaneGeometry,
   ShaderMaterial,
-  Texture,
   Vector2,
   WebGLRenderTarget,
   WebGLRenderer,
@@ -17,7 +15,7 @@ import { oceanFragment } from './oceanPlanetShader'
  * Motor da cena de fundo.
  *
  * Três shaders em um único quad de tela cheia:
- *   1. buraco negro (foto + zoom + esfera procedural) direto no canvas;
+ *   1. buraco negro procedural (zoom + esfera do planeta) direto no canvas;
  *   2. oceano, num render target (escala cai sozinha se ficar lento);
  *   3. cópia do render target por cima do canvas, com alpha.
  *
@@ -39,13 +37,11 @@ export type Engine = {
   dispose: () => void
 }
 
-// Medidas tiradas do master (2560x1440), em unidades de altura da imagem
-const IMG_ASPECT = 2560 / 1440
-const FOCUS = new Vector2((1115 / 2560 - 0.5) * IMG_ASPECT, 0.5 - 509 / 1440)
-const PLANET_R = 25 / 1440
-// Anel de fótons medido na foto de 1280x720: centro (1129, 257), raio 237px
-const RING = new Vector2((1129 / 1280 - 0.5) * IMG_ASPECT, 0.5 - 257 / 720)
-const RING_R = 237 / 720
+// Composição em "mundo" (altura da tela = 1 com zoom 1)
+const HOLE = new Vector2(0.68, 0.14)
+const HOLE_R = 0.085
+const FOCUS = new Vector2(-0.12, 0.17)
+const PLANET_R = 0.0175
 const ZOOM_MAX = 70
 // Abaixo de 1: o buraco negro começa longe, menor, sem ofuscar o hero
 const ZOOM_START = 0.7
@@ -54,20 +50,6 @@ const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1)
 const smooth = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / (b - a))
   return t * t * (3 - 2 * t)
-}
-
-async function loadBitmap(coarse: boolean): Promise<ImageBitmap> {
-  const width = coarse || window.innerWidth * devicePixelRatio < 1600 ? 1280 : 2000
-  for (const ext of ['avif', 'webp', 'jpg']) {
-    try {
-      const res = await fetch(`/img/buraco-negro-${width}.${ext}`)
-      if (!res.ok) continue
-      return await createImageBitmap(await res.blob())
-    } catch {
-      // formato não suportado: tenta o próximo
-    }
-  }
-  throw new Error('imagem de fundo indisponível')
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions): Engine {
@@ -103,16 +85,13 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     depthTest: false,
     depthWrite: false,
     uniforms: {
-      uTex: { value: null },
       uRes: { value: res },
-      uImgAspect: { value: IMG_ASPECT },
       uFocus: { value: FOCUS },
       uPlanetR: { value: PLANET_R },
-      uRing: { value: RING },
-      uRingR: { value: RING_R },
+      uHole: { value: HOLE },
+      uHoleR: { value: HOLE_R },
       uZoom: { value: ZOOM_START },
       uFar: { value: 1 },
-      uSphere: { value: 0 },
       uDive: { value: 0 },
       uDim: { value: 1 },
       uTime: { value: 0 },
@@ -161,7 +140,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   // Escala do oceano: abaixa sozinha se os frames ficarem lentos
   let oceanScale = coarse ? 0.5 : 1
-  let texture: Texture | null = null
+  let ready = false
   let disposed = false
 
   function resize() {
@@ -203,7 +182,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     const u = blackHole.uniforms
     u.uZoom.value = zoom
     u.uFar.value = clamp01((1 - zoom) / (1 - ZOOM_START))
-    u.uSphere.value = smooth(1.4, 4, zoom)
     u.uDive.value = dive
     u.uDim.value = Math.min(dim, 1)
     u.uTime.value = time
@@ -229,7 +207,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   function frame(now: number) {
     raf = 0
-    if (disposed || !texture) return
+    if (disposed || !ready) return
 
     const prevP = p
     p += (targetP - p) * (reducedMotion ? 1 : 0.1)
@@ -306,30 +284,20 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   resize()
 
-  loadBitmap(coarse)
-    .then((bitmap) => {
-      if (disposed) {
-        bitmap.close()
-        return
-      }
-      texture = new Texture(bitmap)
-      texture.flipY = false
-      texture.generateMipmaps = false
-      texture.minFilter = LinearFilter
-      texture.magFilter = LinearFilter
-      texture.colorSpace = NoColorSpace
-      texture.needsUpdate = true
-      blackHole.uniforms.uTex.value = texture
-
-      // Compila os shaders antes do primeiro frame visível
-      renderer.compile(quad, camera)
-      startTime = performance.now()
-      dirty = true
-      render(reducedMotion ? frozenTime : 0)
-      options.onReady()
-      schedule()
+  // Nada a baixar: compila, desenha o primeiro quadro e entra em cena
+  try {
+    renderer.compile(quad, camera)
+    startTime = performance.now()
+    ready = true
+    render(reducedMotion ? frozenTime : 0)
+    // Um frame depois, para o fade do canvas começar com a imagem já pintada
+    requestAnimationFrame(() => {
+      if (!disposed) options.onReady()
     })
-    .catch(() => options.onFail())
+    schedule()
+  } catch {
+    options.onFail()
+  }
 
   return {
     setProgress(value: number) {
@@ -348,10 +316,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       ocean.dispose()
       blit.dispose()
       target.dispose()
-      if (texture) {
-        ;(texture.image as ImageBitmap).close?.()
-        texture.dispose()
-      }
       renderer.dispose()
     },
   }
