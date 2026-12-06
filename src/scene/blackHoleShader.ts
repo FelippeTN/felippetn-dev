@@ -57,7 +57,7 @@ export const blackHoleFragment = /* glsl */ `
   float gas1(float r, float phi, float t) {
     float a = phi + 1.6 * pow(r, -1.5) * t;
     vec2 pr = r * vec2(cos(a), sin(a));
-    return fbm3(pr * 1.15 + vec2(r * 5.5, 0.0));
+    return fbm3(pr * 1.15 + vec2(r * 2.6, 0.0));
   }
   float gas(float r, float phi) {
     float p0 = fract(uTime / FLOW_T);
@@ -80,7 +80,7 @@ export const blackHoleFragment = /* glsl */ `
 
   // Fator Doppler pelo lado da tela: esquerda vem em direção à câmera
   float doppler(float x, float r) {
-    float d = 1.0 + 0.4 * clamp(-x / max(r, 1e-3), -1.0, 1.0);
+    float d = 1.0 + 0.3 * clamp(-x / max(r, 1e-3), -1.0, 1.0);
     return d * d;
   }
 
@@ -97,16 +97,18 @@ export const blackHoleFragment = /* glsl */ `
     float aspect = uRes.x / uRes.y;
     vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
 
-    // Tela estreita (celular em pé): o buraco negro vem mais perto, para a
-    // sombra ocupar ~1/3 da largura; o disco passa das bordas
-    float k = mix(1.45, 1.0, smoothstep(0.5, 1.0, aspect));
+    // Tela estreita (celular em pé): um pouco mais longe, para o disco caber
+    // quase inteiro na largura
+    float narrow = 1.0 - smoothstep(0.6, 0.95, aspect);
+    float k = mix(1.0, 0.9, narrow);
 
     // Zoom com o planeta migrando para o centro da tela
     float z = uZoom;
     float w = 1.0 - pow(max(z, 1.0), -1.5);
     // Longe (uFar = 1): a câmera recua e enquadra o buraco negro inteiro, à
     // direita e abaixo do centro; em tela estreita, centralizado
-    vec2 farCenter = uHole + vec2(-FAR_SHIFT * smoothstep(0.75, 1.3, aspect), FAR_DROP);
+    // Em tela estreita desce mais, para preencher a parte de baixo, livre do texto
+    vec2 farCenter = uHole + vec2(-FAR_SHIFT * smoothstep(0.75, 1.3, aspect), FAR_DROP + 0.13 * narrow);
     vec2 cam = uFocus * w + farCenter * uFar + uMouse * vec2(0.012, 0.008) / z;
     float scale = z * k;
     vec2 q = cam + p / scale;
@@ -131,29 +133,29 @@ export const blackHoleFragment = /* glsl */ `
     // Poeira quente bem fraca, para o céu não ser preto chapado
     col += vec3(0.07, 0.045, 0.035) * smoothstep(0.35, 0.85, fbm3(sp * 1.6 + 4.0));
     // Brilho difuso do disco espalhado em volta
-    col += vec3(1.0, 0.55, 0.25) * 0.16 * exp(-max(rho - 1.0, 0.0) * 0.45);
+    col += vec3(1.0, 0.55, 0.25) * 0.2 * exp(-max(rho - 1.0, 0.0) * 0.6);
     col *= outside;
 
     // ---- Metade de trás do disco, dobrada por cima da sombra ----
     if (rho > 0.98 && rho < 6.0) {
       float up = s.y / rho;
-      float rl = R_IN + (rho - 1.06) * 3.4;
+      float rl = R_IN + (rho - 1.04) * 4.6;
       float prof = diskProfile(rl);
       if (prof > 0.0) {
         float psi = atan(s.y, s.x);
-        float top = smoothstep(-0.1, 0.35, up);
+        float top = smoothstep(-0.2, 0.3, up);
         float g = gas(rl, 3.14159 - psi);
         float dop = doppler(s.x, rho);
         col += diskColor(rl, dop) * prof * top * dop * (0.4 + 0.9 * g) * 1.1;
       }
       // Imagem secundária: arco fino por baixo da sombra
       float bot = exp(-pow((rho - 1.1) / 0.03, 2.0)) * smoothstep(0.1, -0.4, up);
-      col += vec3(1.0, 0.7, 0.42) * bot * 0.55 * doppler(s.x, rho);
+      col += vec3(1.0, 0.7, 0.42) * bot * 0.35 * doppler(s.x, rho);
     }
 
     // ---- Anel de fótons ----
-    float ring = exp(-pow((rho - 1.03) / 0.014, 2.0));
-    col += vec3(1.0, 0.86, 0.68) * ring * 0.9 * (0.6 + 0.4 * doppler(s.x, rho));
+    float ring = exp(-pow((rho - 1.025) / 0.022, 2.0)) * 0.6;
+    col += vec3(1.0, 0.86, 0.68) * ring * (0.5 + 0.5 * doppler(s.x, rho));
 
     // ---- Disco visto de frente (achatado) ----
     vec2 dd = vec2(s.x, s.y / FLAT);
@@ -165,7 +167,7 @@ export const blackHoleFragment = /* glsl */ `
       float phi = atan(dd.y, dd.x);
       float g = gas(r, phi);
       float dop = doppler(dd.x, r);
-      col += diskColor(r, dop) * prof * dop * (0.35 + 1.0 * g) * front * 1.2;
+      col += diskColor(r, dop) * prof * dop * (0.35 + 1.0 * g) * front * 1.5;
     }
 
     // Tonemap suave: o centro quente estoura sem virar branco chapado
