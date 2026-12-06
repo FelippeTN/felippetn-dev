@@ -1,4 +1,3 @@
-import { useParallax } from '../hooks/useParallax'
 import { useMagnetic } from '../hooks/useMagnetic'
 
 const GitHubIcon = (
@@ -30,8 +29,6 @@ const sideLabelClass =
   'absolute bottom-8 z-30 flex animate-rise flex-col items-center gap-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted [writing-mode:vertical-rl] [animation-delay:1.4s] max-[980px]:hidden'
 
 export default function Hero() {
-  // O watermark deriva pro lado e pra cima conforme o scroll (parallax)
-  const watermark = useParallax<HTMLSpanElement>(0.06, 0.18)
   const cta = useMagnetic<HTMLAnchorElement>(0.4)
 
   return (
