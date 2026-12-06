@@ -1,15 +1,4 @@
-import Starfield from './Starfield'
-import { useParallax } from '../hooks/useParallax'
 import { useMagnetic } from '../hooks/useMagnetic'
-
-/* Variantes geradas por scripts/images.mjs. O recorte tem alpha, então o
-   fallback é PNG quantizado — JPEG apagaria a transparência sobre o starfield. */
-const HERO_SRCSET = {
-  avif: '/img/hero-640.avif 640w, /img/hero-900.avif 900w, /img/hero-1080.avif 1080w',
-  webp: '/img/hero-640.webp 640w, /img/hero-900.webp 900w, /img/hero-1080.webp 1080w',
-  png: '/img/hero-640.png 640w, /img/hero-900.png 900w, /img/hero-1080.png 1080w',
-}
-const HERO_SIZES = '(max-width: 860px) 100vw, min(60vw, 1100px)'
 
 const GitHubIcon = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -40,71 +29,52 @@ const sideLabelClass =
   'absolute bottom-8 z-30 flex animate-rise flex-col items-center gap-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted [writing-mode:vertical-rl] [animation-delay:1.4s] max-[980px]:hidden'
 
 export default function Hero() {
-  // O watermark deriva pro lado e pra cima conforme o scroll (parallax)
-  const watermark = useParallax<HTMLSpanElement>(0.06, 0.18)
   const cta = useMagnetic<HTMLAnchorElement>(0.4)
 
   return (
-    <section className="relative isolate flex min-h-svh items-end overflow-hidden max-[640px]:min-h-[92svh]" id="top">
-      <Starfield />
+    <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:min-h-[92svh] max-[640px]:items-end" id="top">
+      {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
+          fica à direita. No celular o título atravessa o disco, então a base
+          escurece a largura toda. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(90deg,rgba(5,4,3,0.7)_0%,rgba(5,4,3,0.5)_60%,rgba(5,4,3,0.3)_100%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
+      />
 
       <span
         className="absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-[58%] animate-watermark-in select-none whitespace-nowrap text-[clamp(120px,21vw,400px)] font-extrabold tracking-[0.01em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.07)] [font-stretch:120%] max-[640px]:top-1/2 max-[640px]:-translate-y-[64%] max-[640px]:text-[20vw] max-[640px]:opacity-45"
         aria-hidden="true"
       >
-        <span className="block will-change-transform" ref={watermark}>
-          FELIPPE
-        </span>
       </span>
 
-      <div
-        className="pointer-events-none absolute bottom-0 right-0 z-30 h-[min(88vh,88svh)] w-[min(60vw,1100px)] max-[860px]:w-screen max-[860px]:opacity-35 max-[640px]:bottom-[38svh] max-[640px]:z-0 max-[640px]:h-[60svh] max-[640px]:opacity-40"
-        aria-hidden="true"
-      >
-        <picture>
-          <source type="image/avif" srcSet={HERO_SRCSET.avif} sizes={HERO_SIZES} />
-          <source type="image/webp" srcSet={HERO_SRCSET.webp} sizes={HERO_SIZES} />
-          <img
-            src="/img/hero-1080.png"
-            srcSet={HERO_SRCSET.png}
-            sizes={HERO_SIZES}
-            width={1080}
-            height={810}
-            /* Elemento de maior área no primeiro viewport: nunca lazy, sempre prioritário */
-            {...({ fetchpriority: 'high' } as Record<string, string>)}
-            decoding="async"
-            alt=""
-            draggable={false}
-            className="h-full w-full animate-photo-in object-contain object-right-bottom [filter:contrast(1.06)_saturate(0.95)]"
-          />
-        </picture>
-      </div>
-
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
-        <div className="relative pb-[clamp(80px,12vh,140px)] max-[640px]:pb-16">
-          <p className="label-mono mb-5 flex animate-rise items-center gap-4 text-muted [animation-delay:0.5s] before:h-px before:w-12 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:text-[10px] max-[640px]:tracking-[0.24em] max-[640px]:before:w-8">
-            Felippe Toscano Nalim
+        <div className="relative max-[640px]:pb-16">
+          {/* Teste: o cargo é o protagonista e o nome vira a linha de cima. */}
+          <p className="mb-[clamp(24px,4vh,48px)] flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
+            <span>
+              Felippe Toscano <span className="text-accent">Nalim</span>
+            </span>
           </p>
 
-          {/* "ENGENHEIRO" mede 8.0x o font-size. Em 13vw isso dava 408px numa
-              caixa de 352px no iPhone 14: o wrapper de overflow-hidden da
-              animação cortava o O final, em todo tamanho de celular. 10.5vw
-              mantém a palavra dentro do container de 320px a 640px. */}
-          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(44px,10.6vw,215px)] max-[640px]:text-[clamp(28px,10.5vw,64px)]">
+          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. No desktop 7.2vw
+              deixa a palavra em ~65% da largura, sem cobrir o buraco negro; no
+              celular 9.1vw ainda cabe inteira de 320px a 640px (o wrapper de
+              overflow-hidden da animação cortaria o excesso).
+              "de" vira uma palavra pequena antes de "Software": duas linhas
+              em vez de três, e o peso fica no que importa. */}
+          <h1 className="display-type -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_28px_rgba(5,4,3,0.75),0_2px_8px_rgba(5,4,3,0.6)] text-[clamp(40px,7.2vw,150px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
             <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.6s]">Engenheiro</span>
+              <span className="block animate-line-up [animation-delay:0.5s]">Engenheiro</span>
             </span>
             <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.72s]">de</span>
-            </span>
-            <span className="block overflow-hidden">
-              <span className="block animate-line-up text-transparent transition-colors duration-500 [-webkit-text-stroke:1.5px_var(--color-ink)] [animation-delay:0.84s] group-hover:text-accent group-hover:[-webkit-text-stroke:1.5px_var(--color-accent)]">
-                Software
+              <span className="block animate-line-up [animation-delay:0.62s]">
+                <span className="mr-[0.4em] align-middle text-[0.3em] font-light tracking-[0.3em] text-ink/70">de</span>
+                <span className="text-accent">Software</span>
               </span>
             </span>
           </h1>
 
-          <div className="mt-10 flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
+          <div className="mt-[clamp(40px,7vh,80px)] flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
             <a
               ref={cta}
               href="#projetos"

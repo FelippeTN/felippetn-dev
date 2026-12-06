@@ -19,6 +19,8 @@ export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const progressRef = useRef<HTMLSpanElement>(null)
+  const audioRef = useRef<HTMLAudioElement>(null)
+  const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
     // `scrolled` é booleano e só muda ao cruzar o limiar, então o React
@@ -164,6 +166,47 @@ export default function Navbar() {
           </ul>
         </nav>
 
+        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
+          aria-pressed={playing}
+          aria-label="Tema de Interestelar"
+          title="Tema de Interestelar"
+          onClick={() => {
+            const audio = audioRef.current
+            if (!audio) return
+            if (audio.paused) audio.play().catch(() => {})
+            else audio.pause()
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-[18px] w-[18px]"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+            {playing ? (
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+            ) : (
+              <path d="m16 9 5 6M21 9l-5 6" />
+            )}
+          </svg>
+        </button>
+        {/* preload="none": os ~3 MB só baixam quando alguém aperta o play. */}
+        <audio
+          ref={audioRef}
+          src="/audio/interstellar-theme.mp3"
+          loop
+          preload="none"
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        />
         <button
           ref={menuButtonRef}
           type="button"
@@ -174,6 +217,7 @@ export default function Navbar() {
         >
           {menuOpen ? 'Fechar' : 'Menu'}
         </button>
+        </div>
       </div>
       </header>
 

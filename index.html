@@ -21,7 +21,7 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <meta name="theme-color" content="#050505" />
+    <meta name="theme-color" content="#050403" />
 
     <link rel="canonical" href="https://www.felippetn.com.br/" />
     <link rel="alternate" hreflang="pt-BR" href="https://www.felippetn.com.br/" />
@@ -52,19 +52,7 @@
     <meta name="twitter:image" content="https://www.felippetn.com.br/felippetn-computador.png" />
     <meta name="twitter:image:alt" content="Felippe Toscano Nalim, Engenheiro de Software" />
 
-    <!-- Elemento LCP: começa a baixar antes do CSS e do bundle terminarem.
-         imagesrcset/imagesizes espelham o <picture> do Hero para o preload
-         escolher exatamente a mesma variante que o layout vai pedir. -->
-    <link
-      rel="preload"
-      as="image"
-      type="image/avif"
-      href="/img/hero-1080.avif"
-      imagesrcset="/img/hero-640.avif 640w, /img/hero-900.avif 900w, /img/hero-1080.avif 1080w"
-      imagesizes="(max-width: 860px) 100vw, min(60vw, 1100px)"
-      fetchpriority="high"
-    />
-
+    <link rel="preload" href="/fonts/lexend-giga-500.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Archivo: só o intervalo de largura realmente usado (110%–120%).

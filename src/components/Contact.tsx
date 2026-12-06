@@ -19,7 +19,7 @@ export default function Contact() {
 
   return (
     <section
-      className="relative overflow-hidden py-[clamp(96px,14vh,160px)] text-center"
+      className="relative flex min-h-svh items-center overflow-hidden py-[clamp(96px,14vh,160px)] text-center"
       id="contato"
       ref={section}
     >
@@ -32,9 +32,16 @@ export default function Contact() {
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[78%] bg-[radial-gradient(125%_100%_at_50%_100%,var(--color-accent-bloom),transparent_68%)] opacity-[var(--scroll-reveal,0)]"
       />
 
+      {/* Chegada da cena: o oceano aparece atrás desta seção. O scrim escurece
+          só o miolo, onde está o texto, e deixa a onda e o céu nas bordas. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_55%_at_50%_50%,rgba(5,4,3,0.62),rgba(5,4,3,0.28)_70%,transparent)]"
+      />
+
       <div className="wrap reveal reveal-zoom relative" ref={content}>
         <span className="label-mono mb-6 block text-accent">/ 07 — Contato</span>
-        <h2 className="display-type mb-8 text-[clamp(38px,9vw,140px)]">
+        <h2 className="display-type mb-8 text-[clamp(30px,9vw,140px)]">
           <span className="inline-block will-change-transform" ref={lineA}>
             Vamos
           </span>
