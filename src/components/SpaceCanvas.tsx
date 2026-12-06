@@ -5,7 +5,8 @@ import type { Engine } from '../scene/engine'
 /**
  * Fundo fixo da home: buraco negro -> zoom no planeta -> chegada ao oceano.
  *
- * A foto em CSS aparece no primeiro paint e continua como fallback (sem
+ * Até o primeiro quadro WebGL o fundo é só a cor da página, e o canvas entra
+ * com fade. O esboço em CSS do buraco negro só aparece como fallback (sem
  * WebGL, contexto perdido, erro de carga). O three.js só é baixado depois
  * do `load`, em tempo ocioso, então não disputa banda nem CPU com o LCP.
  *
@@ -49,6 +50,7 @@ export default function SpaceCanvas() {
             onReady: () => root.classList.add('is-live'),
             onFail: () => {
               root.classList.remove('is-live')
+              root.classList.add('is-fallback')
               engine?.dispose()
               engine = null
               el.remove()
@@ -56,7 +58,10 @@ export default function SpaceCanvas() {
           })
           engine.setProgress(progress)
         })
-        .catch(() => el.remove())
+        .catch(() => {
+          root.classList.add('is-fallback')
+          el.remove()
+        })
     }
 
     const idle = (cb: () => void) => {

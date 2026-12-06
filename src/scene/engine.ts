@@ -9,20 +9,26 @@ import {
   WebGLRenderer,
 } from 'three'
 import { blackHoleFragment, fullscreenVertex } from './blackHoleShader'
+import { createNoiseTexture } from './noiseTexture'
 import { oceanFragment } from './oceanPlanetShader'
 
 /**
  * Motor da cena de fundo.
  *
- * Três shaders em um único quad de tela cheia:
+ * Três shaders, cada um num quad de tela cheia:
  *   1. buraco negro procedural (zoom + esfera do planeta) direto no canvas;
  *   2. oceano, num render target (escala cai sozinha se ficar lento);
  *   3. cópia do render target por cima do canvas, com alpha.
  *
  * O loop só existe enquanto há algo a fazer: o progresso ainda está
  * convergindo, o mouse se moveu ou a cena está animando. Na fase do buraco
- * negro a animação ambiente roda a 30fps; o oceano roda a 60fps. Aba oculta
- * cancela o loop.
+ * negro a animação ambiente roda a 30fps (20fps sob o conteúdo); o oceano
+ * roda a 60fps. Aba oculta cancela o loop.
+ *
+ * Sem travar a página: os shaders compilam em paralelo (compileAsync), o do
+ * buraco negro antes do primeiro quadro e o do oceano logo depois, em
+ * segundo plano, para o mergulho não engasgar. A resolução cai sozinha nas
+ * duas fases se os quadros atrasarem.
  */
 
 export type EngineOptions = {
@@ -63,16 +69,22 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       alpha: false,
       depth: false,
       stencil: false,
-      powerPreference: 'high-performance',
+      // 'high-performance' troca de GPU em notebooks com duas placas, e essa
+      // troca é uma travada visível ao abrir a página
+      powerPreference: 'default',
     })
   } catch {
     options.onFail()
     return { setProgress() {}, dispose() {} }
   }
 
-  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1 : 1.5)
+  // Cena suave: acima de 1.25 o ganho de nitidez não paga o custo
+  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1 : 1.25)
+  // Escala do buraco negro: abaixa sozinha se os frames ficarem lentos
+  let bhScale = 1
   renderer.setPixelRatio(dpr)
   renderer.autoClear = false
+  const noiseTexture = createNoiseTexture()
 
   const camera = new Camera()
   const geometry = new PlaneGeometry(2, 2)
@@ -96,6 +108,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       uDim: { value: 1 },
       uTime: { value: 0 },
       uMouse: { value: mouse },
+      uNoise: { value: noiseTexture },
     },
   })
 
@@ -135,8 +148,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     uniforms: { uTex: { value: target.texture }, uAlpha: { value: 0 } },
   })
 
-  const quad = new Mesh(geometry, blackHole)
-  quad.frustumCulled = false
+  // Uma malha por shader: cada uma pode ser compilada antes de aparecer
+  const quad = (material: ShaderMaterial) => {
+    const mesh = new Mesh(geometry, material)
+    mesh.frustumCulled = false
+    return mesh
+  }
+  const blackHoleQuad = quad(blackHole)
+  const oceanQuad = quad(ocean)
+  const blitQuad = quad(blit)
 
   // Escala do oceano: abaixa sozinha se os frames ficarem lentos
   let oceanScale = coarse ? 0.5 : 1
@@ -146,6 +166,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   function resize() {
     const w = window.innerWidth
     const h = window.innerHeight
+    renderer.setPixelRatio(dpr * bhScale)
     renderer.setSize(w, h, false)
     renderer.getDrawingBufferSize(res)
     oceanRes.set(Math.max(1, Math.round(res.x * oceanScale)), Math.max(1, Math.round(res.y * oceanScale)))
@@ -187,21 +208,18 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     u.uTime.value = time
 
     if (oceanAlpha < 1) {
-      quad.material = blackHole
       renderer.setRenderTarget(null)
-      renderer.render(quad, camera)
+      renderer.render(blackHoleQuad, camera)
     }
 
     if (oceanAlpha > 0) {
       ocean.uniforms.uTime.value = time
       renderer.setRenderTarget(target)
-      quad.material = ocean
-      renderer.render(quad, camera)
+      renderer.render(oceanQuad, camera)
 
       renderer.setRenderTarget(null)
       blit.uniforms.uAlpha.value = oceanAlpha
-      quad.material = blit
-      renderer.render(quad, camera)
+      renderer.render(blitQuad, camera)
     }
   }
 
@@ -220,8 +238,10 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
     const oceanOn = smooth(0.88, 1, p) > 0
     const animating = !reducedMotion
-    // Buraco negro: ambiente a 30fps. Oceano: todo frame.
-    const interval = oceanOn ? 0 : 1000 / 30
+    // Oceano: todo frame. Buraco negro: ambiente a 30fps no hero e 20fps
+    // enquanto o conteúdo cobre o fundo escurecido (ninguém nota a diferença)
+    const covered = p > 0.05 && p < 0.72
+    const interval = oceanOn ? 0 : 1000 / (covered ? 20 : 30)
     const due = now - lastRender >= interval - 1
 
     if (dirty || moving || mouseMoving || (animating && due)) {
@@ -230,20 +250,27 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       lastRender = now
       dirty = false
 
-      if (oceanOn && animating) adapt(now)
+      if (animating) adapt(now, oceanOn, interval)
     }
 
     if (animating || moving || mouseMoving) schedule()
   }
 
-  function adapt(now: number) {
+  // Atraso = intervalo entre quadros desenhados acima do esperado (60fps
+  // no oceano e no scroll, 30fps no ambiente), com folga para telas a 30Hz
+  function adapt(now: number, oceanOn: boolean, interval: number) {
     if (lastFrameAt) {
-      if (now - lastFrameAt > 24) slowFrames++
+      if (now - lastFrameAt > Math.max(interval, 1000 / 60) + 20) slowFrames++
       sampled++
-      if (sampled >= 60) {
-        if (slowFrames > 30 && oceanScale > 0.4) {
-          oceanScale = Math.max(0.35, oceanScale - 0.2)
-          resize()
+      if (sampled >= 45) {
+        if (slowFrames > sampled / 2) {
+          if (oceanOn && oceanScale > 0.4) {
+            oceanScale = Math.max(0.35, oceanScale - 0.2)
+            resize()
+          } else if (!oceanOn && bhScale > 0.6) {
+            bhScale = Math.max(0.55, bhScale - 0.15)
+            resize()
+          }
         }
         slowFrames = 0
         sampled = 0
@@ -284,20 +311,31 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   resize()
 
-  // Nada a baixar: compila, desenha o primeiro quadro e entra em cena
-  try {
-    renderer.compile(quad, camera)
-    startTime = performance.now()
-    ready = true
-    render(reducedMotion ? frozenTime : 0)
-    // Um frame depois, para o fade do canvas começar com a imagem já pintada
-    requestAnimationFrame(() => {
-      if (!disposed) options.onReady()
+  // Nada a baixar: compila sem bloquear, desenha o primeiro quadro e entra
+  // em cena. O oceano compila depois, enquanto o hero já está na tela.
+  Promise.resolve()
+    .then(() => renderer.compileAsync(blackHoleQuad, camera))
+    .then(() => {
+      if (disposed) return
+      startTime = performance.now()
+      ready = true
+      render(reducedMotion ? frozenTime : 0)
+      // Um frame depois, para o fade do canvas começar com a imagem já pintada
+      requestAnimationFrame(() => {
+        if (!disposed) options.onReady()
+      })
+      schedule()
+
+      // O programa do oceano depende do destino (render target), então
+      // compila com ele ativo; só a parte síncrona precisa dele
+      renderer.setRenderTarget(target)
+      const oceanReady = renderer.compileAsync(oceanQuad, camera)
+      renderer.setRenderTarget(null)
+      return Promise.all([oceanReady, renderer.compileAsync(blitQuad, camera)])
     })
-    schedule()
-  } catch {
-    options.onFail()
-  }
+    .catch(() => {
+      if (!disposed) options.onFail()
+    })
 
   return {
     setProgress(value: number) {
@@ -315,6 +353,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       blackHole.dispose()
       ocean.dispose()
       blit.dispose()
+      noiseTexture.dispose()
       target.dispose()
       renderer.dispose()
     },

@@ -29,10 +29,14 @@ export const blackHoleFragment = /* glsl */ `
   uniform float uDim;       // escurecimento para legibilidade do conteúdo
   uniform float uTime;
   uniform vec2 uMouse;      // -1..1
+  uniform sampler2D uNoise; // fbm pré-calculado (noiseTexture.ts)
 
   varying vec2 vUv;
 
   ${noise}
+
+  // fbm por leitura de textura: bem mais barato que calcular por pixel
+  float tfbm(vec2 p) { return texture2D(uNoise, p * 0.125).r * 0.875; }
 
   // De longe, em tela larga, a sombra fica este tanto à direita do centro
   const float FAR_SHIFT = 0.6;
@@ -57,7 +61,7 @@ export const blackHoleFragment = /* glsl */ `
   float gas1(float r, float phi, float t) {
     float a = phi + 1.6 * pow(r, -1.5) * t;
     vec2 pr = r * vec2(cos(a), sin(a));
-    return fbm3(pr * 1.15 + vec2(r * 2.6, 0.0));
+    return tfbm(pr * 1.15 + vec2(r * 2.6, 0.0));
   }
   float gas(float r, float phi) {
     float p0 = fract(uTime / FLOW_T);
@@ -131,7 +135,7 @@ export const blackHoleFragment = /* glsl */ `
     col += vec3(1.0, 0.93, 0.86) * star(sp * 70.0, 0.035);
     col += vec3(0.85, 0.88, 1.0) * star(sp * 140.0 + 31.0, 0.05) * 0.55;
     // Poeira quente bem fraca, para o céu não ser preto chapado
-    col += vec3(0.07, 0.045, 0.035) * smoothstep(0.35, 0.85, fbm3(sp * 1.6 + 4.0));
+    col += vec3(0.07, 0.045, 0.035) * smoothstep(0.35, 0.85, tfbm(sp * 1.6 + 4.0));
     // Brilho difuso do disco espalhado em volta
     col += vec3(1.0, 0.55, 0.25) * 0.2 * exp(-max(rho - 1.0, 0.0) * 0.6);
     col *= outside;
@@ -191,7 +195,7 @@ export const blackHoleFragment = /* glsl */ `
 
         // Oceano raso: azul-acinzentado, com faixas de nuvem lentas
         vec2 sph = vec2(atan(n.x, n.z), n.y);
-        float clouds = smoothstep(0.45, 0.8, fbm3(sph * vec2(3.2, 5.0) + vec2(uTime * 0.02, 0.0)));
+        float clouds = smoothstep(0.45, 0.8, tfbm(sph * vec2(3.2, 5.0) + vec2(uTime * 0.02, 0.0)));
 
         float diff = max(dot(n, L), 0.0);
         float fres = pow(1.0 - dz, 3.0);
@@ -210,7 +214,7 @@ export const blackHoleFragment = /* glsl */ `
     if (uDive > 0.0) {
       float rr = length(p);
       float ang = atan(p.y, p.x);
-      float streak = fbm3(vec2(ang * 3.0, 1.0 / (rr + 0.15) * 2.0 - uTime * 2.4));
+      float streak = tfbm(vec2(ang * 3.0, 1.0 / (rr + 0.15) * 2.0 - uTime * 2.4));
       vec3 cloud = mix(vec3(0.55, 0.58, 0.6), vec3(0.95, 0.88, 0.78), streak);
       col = mix(col, cloud * (0.7 + 0.5 * streak), smoothstep(0.0, 0.65, uDive));
       col += vec3(1.0, 0.75, 0.5) * 0.35 * sin(3.14159 * clamp(uDive, 0.0, 1.0));
