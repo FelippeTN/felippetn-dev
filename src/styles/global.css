@@ -203,10 +203,11 @@
   --bh-y: 58%;
 }
 
-/* Em tela estreita o shader centraliza o buraco negro */
+/* Em tela estreita o shader centraliza o buraco negro, mais abaixo */
 @media (max-aspect-ratio: 3/4) {
   .space-bg {
     --bh-x: 50%;
+    --bh-y: 68%;
   }
 }
 
