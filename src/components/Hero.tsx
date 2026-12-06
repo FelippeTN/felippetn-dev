@@ -35,7 +35,7 @@ export default function Hero() {
   const cta = useMagnetic<HTMLAnchorElement>(0.4)
 
   return (
-    <section className="relative isolate flex min-h-svh items-end overflow-hidden max-[640px]:min-h-[92svh]" id="top">
+    <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:min-h-[92svh] max-[640px]:items-end" id="top">
       {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
           fica à direita. No celular o título atravessa o disco, então a base
           escurece a largura toda. */}
@@ -51,30 +51,33 @@ export default function Hero() {
       </span>
 
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
-        <div className="relative pb-[clamp(80px,12vh,140px)] max-[640px]:pb-16">
+        <div className="relative max-[640px]:pb-16">
           {/* Teste: o cargo é o protagonista e o nome vira a linha de cima. */}
-          <p className="mb-6 flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
+          <p className="mb-[clamp(24px,4vh,48px)] flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
             <span>
               Felippe Toscano <span className="text-accent">Nalim</span>
             </span>
           </p>
 
-          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. O wrapper de
-              overflow-hidden da animação corta o que passar do container, então
-              9.1vw mantém a palavra inteira de 320px a 640px. */}
-          <h1 className="display-type -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_28px_rgba(5,4,3,0.75),0_2px_8px_rgba(5,4,3,0.6)] text-[clamp(40px,9.2vw,186px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
+          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. No desktop 7.2vw
+              deixa a palavra em ~65% da largura, sem cobrir o buraco negro; no
+              celular 9.1vw ainda cabe inteira de 320px a 640px (o wrapper de
+              overflow-hidden da animação cortaria o excesso).
+              "de" vira uma palavra pequena antes de "Software": duas linhas
+              em vez de três, e o peso fica no que importa. */}
+          <h1 className="display-type -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_28px_rgba(5,4,3,0.75),0_2px_8px_rgba(5,4,3,0.6)] text-[clamp(40px,7.2vw,150px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
             <span className="block overflow-hidden">
               <span className="block animate-line-up [animation-delay:0.5s]">Engenheiro</span>
             </span>
             <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.62s]">de</span>
-            </span>
-            <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.74s]">Software</span>
+              <span className="block animate-line-up [animation-delay:0.62s]">
+                <span className="mr-[0.4em] align-middle text-[0.3em] font-light tracking-[0.3em] text-ink/70">de</span>
+                <span className="text-accent">Software</span>
+              </span>
             </span>
           </h1>
 
-          <div className="mt-10 flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
+          <div className="mt-[clamp(40px,7vh,80px)] flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
             <a
               ref={cta}
               href="#projetos"
