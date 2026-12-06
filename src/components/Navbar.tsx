@@ -20,7 +20,42 @@ export default function Navbar() {
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const progressRef = useRef<HTMLSpanElement>(null)
   const audioRef = useRef<HTMLAudioElement>(null)
+  const soundButtonRef = useRef<HTMLButtonElement>(null)
   const [playing, setPlaying] = useState(false)
+
+  // Som ligado por padrão. Navegadores bloqueiam áudio antes da primeira
+  // interação, então: tenta tocar ao abrir e, se for barrado, toca no
+  // primeiro toque, clique ou tecla. Quem desligar o som fica sem ele nas
+  // próximas visitas (localStorage).
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    let off = false
+    try {
+      off = localStorage.getItem('som') === 'off'
+    } catch {
+      // sem storage: segue o padrão
+    }
+    if (off) return
+
+    const events = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const
+    const stop = () => events.forEach((type) => window.removeEventListener(type, onGesture, true))
+    const tryPlay = () =>
+      audio
+        .play()
+        .then(stop)
+        .catch(() => {})
+    function onGesture(event: Event) {
+      // O próprio botão de som decide sozinho
+      if (soundButtonRef.current?.contains(event.target as Node)) return stop()
+      if (audio && audio.paused) tryPlay()
+      else stop()
+    }
+
+    events.forEach((type) => window.addEventListener(type, onGesture, { capture: true, passive: true }))
+    tryPlay()
+    return stop
+  }, [])
 
   useEffect(() => {
     // `scrolled` é booleano e só muda ao cruzar o limiar, então o React
@@ -168,6 +203,7 @@ export default function Navbar() {
 
         <div className="flex items-center gap-2">
         <button
+          ref={soundButtonRef}
           type="button"
           className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
           aria-pressed={playing}
@@ -176,8 +212,14 @@ export default function Navbar() {
           onClick={() => {
             const audio = audioRef.current
             if (!audio) return
-            if (audio.paused) audio.play().catch(() => {})
+            const turnOn = audio.paused
+            if (turnOn) audio.play().catch(() => {})
             else audio.pause()
+            try {
+              localStorage.setItem('som', turnOn ? 'on' : 'off')
+            } catch {
+              // sem storage: vale só nesta visita
+            }
           }}
         >
           <svg
@@ -198,7 +240,7 @@ export default function Navbar() {
             )}
           </svg>
         </button>
-        {/* preload="none": os ~3 MB só baixam quando alguém aperta o play. */}
+        {/* preload="none": os ~3 MB só baixam quando o som começa a tocar. */}
         <audio
           ref={audioRef}
           src="/audio/interstellar-theme.mp3"
