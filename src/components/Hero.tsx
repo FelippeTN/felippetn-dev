@@ -52,24 +52,27 @@ export default function Hero() {
 
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
         <div className="relative pb-[clamp(80px,12vh,140px)] max-[640px]:pb-16">
-          {/* Nome é o protagonista; "Toscano" só para leitores de tela, para o
-              h1 trazer o nome completo sem quebrar a composição em duas linhas.
-              "FELIPPE" mede ~6.3x o font-size na Lexend Giga: 13vw cabe em 320px. */}
-          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(48px,12vw,232px)] max-[640px]:text-[clamp(36px,13vw,84px)]">
-            <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.5s]">Felippe</span>
+          {/* Teste: o cargo é o protagonista e o nome vira a linha de cima. */}
+          <p className="mb-6 flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
+            <span>
+              Felippe Toscano <span className="text-accent">Nalim</span>
             </span>
-            <span className="sr-only"> Toscano </span>
+          </p>
+
+          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. O wrapper de
+              overflow-hidden da animação corta o que passar do container, então
+              9.1vw mantém a palavra inteira de 320px a 640px. */}
+          <h1 className="display-type -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_28px_rgba(5,4,3,0.75),0_2px_8px_rgba(5,4,3,0.6)] text-[clamp(40px,9.2vw,186px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
             <span className="block overflow-hidden">
-              <span className="block animate-line-up text-transparent transition-colors duration-500 [-webkit-text-stroke:1.5px_var(--color-ink)] [animation-delay:0.62s] group-hover:text-accent group-hover:[-webkit-text-stroke:1.5px_var(--color-accent)]">
-                Nalim
-              </span>
+              <span className="block animate-line-up [animation-delay:0.5s]">Engenheiro</span>
+            </span>
+            <span className="block overflow-hidden">
+              <span className="block animate-line-up [animation-delay:0.62s]">de</span>
+            </span>
+            <span className="block overflow-hidden">
+              <span className="block animate-line-up [animation-delay:0.74s]">Software</span>
             </span>
           </h1>
-
-          <p className="mt-6 flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.85s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mt-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
-            Engenheiro de Software
-          </p>
 
           <div className="mt-10 flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
             <a

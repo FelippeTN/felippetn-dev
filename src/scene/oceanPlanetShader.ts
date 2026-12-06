@@ -67,82 +67,110 @@ export const oceanFragment = /* glsl */ `
   }
 
   // ---- Buraco negro ----
-  // Modelo 2D barato de um disco fino visto quase de lado, no plano da tela
-  // do buraco negro (s, raio da sombra R):
-  //   - metade de trás do disco: elipse acima da linha central;
-  //   - imagem dobrada pela lente: a metade de trás reaparece como um arco
-  //     por cima da sombra (e, mais fraca, por baixo);
-  //   - metade da frente: elipse abaixo da linha, opaca, cobre a sombra;
-  //   - anel de fótons fino na borda da sombra.
-  // Doppler: o lado que vem na nossa direção (esquerda) brilha mais.
-  const float BH_R = 0.075;
-  const float BH_INC = 0.13;           // seno da inclinação do disco
-  const float BH_RIN = BH_R * 1.6;     // borda interna (órbita estável)
-  const float BH_ROUT = BH_R * 3.6;
-  const vec3 DISK_HOT = vec3(1.0, 0.93, 0.8);
-  const vec3 DISK_WARM = vec3(1.0, 0.56, 0.26);
+  // Traçado de raios de verdade, em unidades do raio de Schwarzschild (rs = 1).
+  // A partir da câmera, cada raio curva com a aceleração -1.5·h²·r̂/r⁴, que
+  // reproduz a geodésica nula de Schwarzschild. Onde ele cruza o plano do
+  // disco de acreção, soma a luz do gás. Assim o arco por cima da sombra,
+  // a imagem secundária por baixo e o anel de fótons saem da física, sem
+  // nenhuma forma desenhada à mão.
+  const float BH_D = 34.6;      // câmera: sombra com ~0.075 de raio na tela
+  const float BH_RB = 15.0;     // fora daqui o raio é praticamente reto
+  // Borda interna: girando rápido (Kerr), a órbita estável chega bem perto
+  // do horizonte e o disco encosta na sombra
+  const float DISK_IN = 1.9;
+  const float DISK_OUT = 13.0;
+  // Normal do disco: inclinado ~4.6° para a câmera e girado um pouco na tela
+  const vec3 DISK_N = vec3(-0.0893, 0.9928, -0.08);
+  const vec3 DISK_E1 = vec3(0.9960, 0.0895, 0.0);
+  const vec3 DISK_HOT = vec3(1.0, 0.93, 0.82);
+  const vec3 DISK_WARM = vec3(1.0, 0.5, 0.2);
 
-  // q: coordenadas no plano do disco; devolve emissão (rgb) e opacidade (a)
-  vec4 disk(vec2 q) {
-    float rho = max(length(q), 1e-4);
-    float edge = smoothstep(BH_RIN * 0.96, BH_RIN * 1.12, rho) * (1.0 - smoothstep(BH_ROUT * 0.55, BH_ROUT, rho));
+  // P: ponto no disco; k: direção em que o fóton sai rumo à câmera
+  vec4 diskLight(vec3 P, vec3 k) {
+    float rho = length(P);
+    float edge = smoothstep(DISK_IN, DISK_IN * 1.2, rho) * (1.0 - smoothstep(DISK_OUT * 0.45, DISK_OUT, rho));
     if (edge <= 0.0) return vec4(0.0);
-    float k = BH_RIN / rho;
-    // Rotação diferencial (Kepler): o gás de dentro gira mais rápido
-    float ang = uTime * 0.6 * k * sqrt(k);
-    vec2 d = q / rho;
-    vec2 dr = vec2(d.x * cos(ang) - d.y * sin(ang), d.x * sin(ang) + d.y * cos(ang));
-    float lr = log(rho) * 16.0;
-    // Faixas finas em raio, alongadas na direção da órbita; sem costura no ângulo
-    float gas = fbm3(vec2(lr, dr.x * 2.2 + 3.0)) * fbm3(vec2(lr + 5.3, dr.y * 2.2));
-    gas = 0.45 + 2.0 * gas;
-    float dop = 1.0 - 0.4 * d.x;
-    dop *= dop;
-    float heat = pow(k, 1.7);
-    vec3 tint = mix(DISK_WARM, DISK_HOT, clamp(heat * 0.9 + 0.25 * (dop - 1.0), 0.0, 1.0));
-    return vec4(tint * edge * heat * gas * dop * 1.7, edge);
+
+    // Órbita kepleriana (M = 0.5): Doppler relativístico + redshift gravitacional
+    vec3 v = normalize(cross(P, DISK_N)) * sqrt(0.5 / rho);
+    float b2 = dot(v, v);
+    float dop = sqrt(1.0 - b2) / (1.0 - dot(v, k));
+    float g = dop * sqrt(1.0 - 1.0 / rho);
+
+    // Gás: filamentos finos que giram mais rápido por dentro, sem anéis regulares
+    vec3 e2 = cross(DISK_N, DISK_E1);
+    vec2 q = vec2(dot(P, DISK_E1), dot(P, e2)) / rho;
+    float kk = DISK_IN / rho;
+    float ang = uTime * 0.9 * kk * sqrt(kk);
+    vec2 d = vec2(q.x * cos(ang) - q.y * sin(ang), q.x * sin(ang) + q.y * cos(ang));
+    float lr = log(rho);
+    float fil = fbm3(vec2(lr * 18.0 + d.y * 0.8, d.x * 3.0 + d.y * 1.3 + 7.0));
+    float clump = fbm3(vec2(lr * 6.0 + d.y * 2.0, d.x * 2.0 - 3.0));
+    float gas = 0.7 + 0.45 * fil * (0.5 + clump);
+
+    float temp = pow(kk, 0.6) * g * 1.1;
+    vec3 tint = mix(DISK_WARM, DISK_HOT, clamp(temp * 1.05 - 0.05, 0.0, 1.0));
+    // Doppler suavizado (g^1.8 em vez de g^3), como no filme: o lado que se
+    // afasta continua visível
+    // Perto do horizonte a luz perde energia saindo do poço gravitacional
+    float well = 1.0 - 1.0 / rho;
+    float I = edge * pow(kk, 1.15) * (0.55 + 2.2 * kk * kk * kk) * gas * pow(g, 1.8) * well;
+    // Opacidade acompanha a densidade: a borda rarefeita não vira silhueta escura
+    return vec4(tint * I * 3.4, min(I * 2.5, 0.92));
   }
 
-  // rgb: luz somada ao céu; a: quanto do céu atrás fica escondido
+  // Bloom analítico: o brilho que a lente da câmera espalha em volta do disco
+  vec3 bhGlow(vec2 s) {
+    float r = length(s);
+    vec2 sd = vec2(s.x * 0.996 + s.y * 0.0893, s.y * 0.996 - s.x * 0.0893);
+    float band = exp(-abs(sd.y) * 55.0) * exp(-abs(sd.x) * 4.0);
+    return DISK_WARM * (0.14 * exp(-max(r - 0.075, 0.0) * 14.0) + 0.05 * exp(-r * 3.0) + 0.1 * band);
+  }
+
+  // rgb: luz somada ao céu; a: quanto do céu atrás fica escondido (sombra)
   vec4 blackHole(vec3 rd) {
     vec3 bh = normalize(BH_DIR);
     float fwd = dot(rd, bh);
     if (fwd <= 0.0) return vec4(0.0);
     vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), bh));
     vec3 up = cross(bh, right);
-    vec2 s = vec2(dot(rd, right), dot(rd, up)) / max(fwd, 0.05);
-    // Disco levemente girado na tela: menos "Saturno de livro"
-    s = vec2(s.x * 0.996 + s.y * 0.09, s.y * 0.996 - s.x * 0.09);
-    float r = length(s);
+    vec3 dir = vec3(dot(rd, right), dot(rd, up), fwd);
+    vec3 glow = bhGlow(dir.xy / fwd);
 
-    // Brilho difuso: espalhamento da luz do disco na atmosfera
-    float shadow = smoothstep(BH_R * 1.004, BH_R * 0.985, r);
-    vec3 glow = DISK_WARM * (0.2 * exp(-max(r - BH_R, 0.0) * 9.0) + 0.06 * exp(-r * 2.5)) * (1.0 - shadow);
-    if (r > BH_ROUT * 1.25 && abs(s.y) > BH_INC * BH_ROUT * 1.2) return vec4(glow, 0.0);
+    // Esfera de influência: raios que não passam por ela seguem retos
+    vec3 pos = vec3(0.0, 0.0, -BH_D);
+    float pb = dot(pos, dir);
+    float disc = pb * pb - (dot(pos, pos) - BH_RB * BH_RB);
+    if (disc < 0.0) return vec4(glow, 0.0);
+    pos += dir * (-pb - sqrt(disc));
 
-    vec2 q = vec2(s.x, s.y / BH_INC);
-
-    // Metade de trás, vista direto dos lados da sombra
-    // Transição suave na linha central, sem degrau entre as duas metades
-    float half_ = smoothstep(-0.004, 0.004, s.y);
-    vec4 dq = disk(q);
-    vec4 back = dq * half_ * (1.0 - shadow);
-
-    // Imagem da lente: o arco que contorna a sombra
-    float lrho = BH_RIN + (r - BH_R * 1.05) / (BH_R * 0.65) * (BH_ROUT - BH_RIN);
-    float side = s.y / max(r, 1e-4);
-    float lw = mix(0.32, 1.0, smoothstep(-0.25, 0.45, side)) * smoothstep(BH_R * 1.03, BH_R * 1.09, r);
-    vec4 lens = disk(s / max(r, 1e-4) * lrho) * lw;
-
-    // Anel de fótons: luz que deu voltas no buraco negro antes de escapar
-    float ring = exp(-pow((r - BH_R * 1.03) / (BH_R * 0.022), 2.0));
-
-    // Metade da frente: opaca, passa por cima de tudo
-    vec4 front = dq * (1.0 - half_);
-    float fa = clamp(front.a * 1.4, 0.0, 1.0);
-
-    vec3 light = glow + (back.rgb + lens.rgb + DISK_HOT * ring * 1.3) * (1.0 - fa) + front.rgb;
-    return vec4(light, shadow * (1.0 - fa));
+    vec3 vel = dir;
+    vec3 hv = cross(pos, vel);
+    float h2 = dot(hv, hv);
+    vec3 light = vec3(0.0);
+    float trans = 1.0;
+    float captured = 0.0;
+    for (int i = 0; i < 120; i++) {
+      float r = length(pos);
+      float dt = clamp(0.07 * r, 0.015, 1.0);
+      vec3 prev = pos;
+      vel += -1.5 * h2 * pos / (r * r * r * r * r) * dt;
+      pos += vel * dt;
+      float s0 = dot(prev, DISK_N);
+      float s1 = dot(pos, DISK_N);
+      if (s0 * s1 < 0.0) {
+        vec4 dl = diskLight(mix(prev, pos, s0 / (s0 - s1)), -normalize(vel));
+        light += trans * dl.rgb;
+        trans *= 1.0 - dl.a;
+      }
+      float rn = length(pos);
+      if (rn < 1.0) { captured = 1.0; break; }
+      if (rn > BH_RB && dot(pos, vel) > 0.0) break;
+      if (trans < 0.03) break;
+    }
+    // a: o que esconde o céu atrás (gás opaco ou horizonte de eventos)
+    float hide = 1.0 - trans * (1.0 - captured);
+    return vec4(light + glow * (1.0 - hide), hide);
   }
 
   vec3 skyBase(vec3 rd) {
@@ -150,9 +178,15 @@ export const oceanFragment = /* glsl */ `
     return mix(SKY_HZN, SKY_TOP, pow(y, 0.55));
   }
 
-  vec3 sky(vec3 rd) {
-    vec4 b = blackHole(rd);
-    return skyBase(rd) * (1.0 - b.a) + b.rgb;
+  // Para os reflexos: só o brilho, sem traçar raios (a água borra de todo jeito)
+  vec3 skyRefl(vec3 rd) {
+    vec3 bh = normalize(BH_DIR);
+    float fwd = dot(rd, bh);
+    vec3 col = skyBase(rd);
+    if (fwd <= 0.0) return col;
+    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), bh));
+    vec3 up = cross(bh, right);
+    return col + bhGlow(vec2(dot(rd, right), dot(rd, up)) / fwd) * 2.5;
   }
 
   void main() {
@@ -200,7 +234,7 @@ export const oceanFragment = /* glsl */ `
       rr.y = abs(rr.y);
       // Reflexo um pouco lavado: a água rasa e agitada não espelha a sombra
       // do buraco negro com contraste total.
-      vec3 refl = mix(sky(rr), SKY_HZN * 0.9, 0.25);
+      vec3 refl = mix(skyRefl(rr), SKY_HZN * 0.9, 0.25);
 
       // Corpo da água: mais claro e esverdeado nas cristas finas
       float crest = wv.x;
@@ -237,6 +271,10 @@ export const oceanFragment = /* glsl */ `
 
     // O buraco negro fica acima da névoa: só um véu leve por cima dele
     if (!hit) {
+      // A atmosfera rareia na direção do buraco negro: o espaço escuro aparece
+      vec3 bhd = normalize(BH_DIR);
+      float ang = length(cross(rd, bhd)) / max(dot(rd, bhd), 0.05);
+      col *= 1.0 - 0.6 * exp(-ang * ang / 0.05);
       vec4 b = blackHole(rd);
       col = mix(col, vec3(0.008, 0.007, 0.006), b.a * 0.94) + b.rgb * 0.85;
     }

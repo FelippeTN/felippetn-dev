@@ -49,7 +49,9 @@ export const blackHoleFragment = /* glsl */ `
   const vec2 BAND_P = vec2(0.083, -0.111);
   const vec2 BAND_DIR = vec2(0.958, 0.287);
   // De longe, em tela larga, a sombra fica este tanto à direita do centro
-  const float FAR_SHIFT = 0.45;
+  const float FAR_SHIFT = 0.6;
+  // ...e este tanto abaixo (em qualquer tela)
+  const float FAR_DROP = 0.15;
 
   // 1 dentro da foto, 0 fora, com borda suave
   float inside(vec2 q) {
@@ -127,12 +129,11 @@ export const blackHoleFragment = /* glsl */ `
     // posição na tela do planeta = cover * z * c * (1 - w) = cover * c / sqrt(z)
     float z = uZoom;
     float w = 1.0 - pow(max(z, 1.0), -1.5);
-    // Longe (uFar = 1): a câmera recua, deita a faixa do disco na horizontal
-    // e põe o buraco negro inteiro na tela, um pouco à direita do centro.
-    float th = atan(BAND_DIR.y, BAND_DIR.x) * uFar;
-    // Tela estreita (celular em pé): sem deslocamento, o buraco negro fica no centro
-    vec2 farCenter = uRing - FAR_SHIFT * smoothstep(0.75, 1.3, screenAspect) * BAND_DIR;
-    vec2 q = uFocus * w + farCenter * uFar + mat2(cos(th), sin(th), -sin(th), cos(th)) * p / (cover * z);
+    // Longe (uFar = 1): a câmera recua e põe o buraco negro inteiro na tela,
+    // à direita e abaixo do centro, com a inclinação da foto.
+    // Tela estreita (celular em pé): sem deslocamento lateral, fica no centro
+    vec2 farCenter = uRing + vec2(-FAR_SHIFT * smoothstep(0.75, 1.3, screenAspect), FAR_DROP);
+    vec2 q = uFocus * w + farCenter * uFar + p / (cover * z);
 
     // Parallax do mouse: some conforme o zoom aumenta
     q += uMouse * vec2(0.012, 0.008) / z;

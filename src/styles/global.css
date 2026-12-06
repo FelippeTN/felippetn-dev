@@ -208,7 +208,7 @@
    com ele à direita, então o recorte acompanha até ele. */
 @media (max-aspect-ratio: 3/4) {
   .space-bg {
-    background-position: 75% center;
+    background-position: 85% center;
   }
 }
 
