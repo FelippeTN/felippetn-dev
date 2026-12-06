@@ -1,15 +1,6 @@
 import { useParallax } from '../hooks/useParallax'
 import { useMagnetic } from '../hooks/useMagnetic'
 
-/* Variantes geradas por scripts/images.mjs. O recorte tem alpha, então o
-   fallback é PNG quantizado — JPEG apagaria a transparência sobre o buraco negro. */
-const HERO_SRCSET = {
-  avif: '/img/hero-640.avif 640w, /img/hero-900.avif 900w, /img/hero-1080.avif 1080w',
-  webp: '/img/hero-640.webp 640w, /img/hero-900.webp 900w, /img/hero-1080.webp 1080w',
-  png: '/img/hero-640.png 640w, /img/hero-900.png 900w, /img/hero-1080.png 1080w',
-}
-const HERO_SIZES = '(max-width: 860px) 100vw, min(60vw, 1100px)'
-
 const GitHubIcon = (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.63.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.36 1.12 2.94.86.09-.67.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.06 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.7 0 0 .84-.28 2.75 1.05a9.36 9.36 0 0 1 5 0c1.91-1.33 2.75-1.05 2.75-1.05.55 1.4.2 2.44.1 2.7.64.72 1.03 1.63 1.03 2.75 0 3.93-2.34 4.8-4.57 5.05.36.32.68.94.68 1.9 0 1.38-.01 2.49-.01 2.83 0 .27.18.6.69.49A10.25 10.25 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z" />
@@ -46,8 +37,8 @@ export default function Hero() {
   return (
     <section className="relative isolate flex min-h-svh items-end overflow-hidden max-[640px]:min-h-[92svh]" id="top">
       {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
-          fica à direita, atrás do recorte. No celular, sem o recorte, o título
-          atravessa o disco, então a base escurece a largura toda. */}
+          fica à direita. No celular o título atravessa o disco, então a base
+          escurece a largura toda. */}
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(90deg,rgba(5,4,3,0.7)_0%,rgba(5,4,3,0.5)_60%,rgba(5,4,3,0.3)_100%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
@@ -62,55 +53,26 @@ export default function Hero() {
         </span>
       </span>
 
-      <div
-        className="pointer-events-none absolute bottom-0 right-0 z-30 h-[min(88vh,88svh)] w-[min(60vw,1100px)] max-[860px]:hidden"
-        aria-hidden="true"
-      >
-        <picture>
-          {/* No celular a foto sai do hero. Esta source vence as outras abaixo de
-              861px e entrega um GIF vazio inline: sem ela, o navegador baixaria
-              a foto mesmo com o contêiner escondido. */}
-          <source media="(max-width: 860px)" srcSet="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" />
-          <source type="image/avif" srcSet={HERO_SRCSET.avif} sizes={HERO_SIZES} />
-          <source type="image/webp" srcSet={HERO_SRCSET.webp} sizes={HERO_SIZES} />
-          <img
-            src="/img/hero-1080.png"
-            srcSet={HERO_SRCSET.png}
-            sizes={HERO_SIZES}
-            width={1080}
-            height={810}
-            /* Elemento de maior área no primeiro viewport: nunca lazy, sempre prioritário */
-            {...({ fetchpriority: 'high' } as Record<string, string>)}
-            decoding="async"
-            alt=""
-            draggable={false}
-            className="h-full w-full animate-photo-in object-contain object-right-bottom [filter:contrast(1.06)_saturate(0.95)]"
-          />
-        </picture>
-      </div>
-
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
         <div className="relative pb-[clamp(80px,12vh,140px)] max-[640px]:pb-16">
-          <p className="label-mono mb-5 flex animate-rise items-center gap-4 text-muted [animation-delay:0.5s] before:h-px before:w-12 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:text-[10px] max-[640px]:tracking-[0.24em] max-[640px]:before:w-8">
-            Felippe Toscano Nalim
-          </p>
-
-          {/* "ENGENHEIRO" mede 9.0x o font-size na Lexend Giga. O wrapper de
-              overflow-hidden da animação corta o que passar do container, então
-              9.1vw mantém a palavra inteira de 320px a 640px. */}
-          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(40px,9.2vw,186px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
+          {/* Nome é o protagonista; "Toscano" só para leitores de tela, para o
+              h1 trazer o nome completo sem quebrar a composição em duas linhas.
+              "FELIPPE" mede ~6.3x o font-size na Lexend Giga: 13vw cabe em 320px. */}
+          <h1 className="display-type group -ml-[0.045em] whitespace-nowrap text-[clamp(48px,12vw,232px)] max-[640px]:text-[clamp(36px,13vw,84px)]">
             <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.6s]">Engenheiro</span>
+              <span className="block animate-line-up [animation-delay:0.5s]">Felippe</span>
             </span>
+            <span className="sr-only"> Toscano </span>
             <span className="block overflow-hidden">
-              <span className="block animate-line-up [animation-delay:0.72s]">de</span>
-            </span>
-            <span className="block overflow-hidden">
-              <span className="block animate-line-up text-transparent transition-colors duration-500 [-webkit-text-stroke:1.5px_var(--color-ink)] [animation-delay:0.84s] group-hover:text-accent group-hover:[-webkit-text-stroke:1.5px_var(--color-accent)]">
-                Software
+              <span className="block animate-line-up text-transparent transition-colors duration-500 [-webkit-text-stroke:1.5px_var(--color-ink)] [animation-delay:0.62s] group-hover:text-accent group-hover:[-webkit-text-stroke:1.5px_var(--color-accent)]">
+                Nalim
               </span>
             </span>
           </h1>
+
+          <p className="mt-6 flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.85s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mt-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
+            Engenheiro de Software
+          </p>
 
           <div className="mt-10 flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
             <a

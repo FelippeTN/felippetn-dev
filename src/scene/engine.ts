@@ -46,6 +46,8 @@ const PLANET_R = 25 / 1440
 const RING = new Vector2((0.85 - 0.5) * IMG_ASPECT, 0.5 - 0.373)
 const RING_R = 0.28
 const ZOOM_MAX = 70
+// Abaixo de 1: o buraco negro começa longe, menor, sem ofuscar o hero
+const ZOOM_START = 0.65
 const WAVE_PERIOD = 16
 
 const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1)
@@ -108,7 +110,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       uPlanetR: { value: PLANET_R },
       uRing: { value: RING },
       uRingR: { value: RING_R },
-      uZoom: { value: 1 },
+      uZoom: { value: ZOOM_START },
       uSphere: { value: 0 },
       uDive: { value: 0 },
       uDim: { value: 1 },
@@ -193,7 +195,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   function render(time: number) {
     const zp = clamp01(p / 0.9)
-    const zoom = Math.exp(Math.log(ZOOM_MAX) * Math.pow(zp, 1.8))
+    const zoom = ZOOM_START * Math.exp(Math.log(ZOOM_MAX / ZOOM_START) * Math.pow(zp, 1.8))
     const dive = smooth(0.88, 1, p)
     const oceanAlpha = smooth(0.5, 1, dive)
 

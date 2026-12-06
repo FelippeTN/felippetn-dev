@@ -22,7 +22,7 @@ export const blackHoleFragment = /* glsl */ `
   uniform float uPlanetR;   // raio do planeta (idem)
   uniform vec2 uRing;       // centro da sombra do buraco negro
   uniform float uRingR;
-  uniform float uZoom;      // 1 .. ~70
+  uniform float uZoom;      // ~0.65 .. ~70
   uniform float uSphere;    // 0..1: foto -> esfera procedural
   uniform float uDive;      // 0..1: mergulho na atmosfera
   uniform float uDim;       // escurecimento para legibilidade do conteúdo
@@ -37,7 +37,36 @@ export const blackHoleFragment = /* glsl */ `
     vec2 uv = q / vec2(uImgAspect, 1.0) + 0.5;
     // A textura vem de ImageBitmap sem flip: y da imagem cresce para baixo
     uv.y = 1.0 - uv.y;
-    return texture2D(uTex, clamp(uv, 0.001, 0.999)).rgb;
+    // Com zoom < 1 a foto não cobre a tela: as bordas somem no preto do espaço
+    vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.1), uv) * smoothstep(vec2(0.0), vec2(0.06, 0.1), 1.0 - uv);
+    return texture2D(uTex, clamp(uv, 0.001, 0.999)).rgb * e.x * e.y;
+  }
+
+  const float FLOW_T = 2.5;
+  // Faixa plana do disco na foto: um ponto sobre ela e a direção (sobe ~17°)
+  const vec2 BAND_P = vec2(0.083, -0.111);
+  const vec2 BAND_DIR = vec2(0.958, 0.287);
+
+  // Onde buscar a cor em q depois de s segundos de giro.
+  // Anel em volta da sombra: rotação anti-horária, mais rápida perto da borda.
+  // Faixa plana: desliza em direção ao buraco, como a frente do disco passando.
+  vec2 flow(vec2 q, float s) {
+    vec2 dr = q - uRing;
+    float rr = length(dr) / uRingR;
+    float ringM = smoothstep(0.9, 1.05, rr) * (1.0 - smoothstep(2.0, 3.2, rr));
+    float a = -0.18 * pow(max(rr, 1.0), -1.5) * s * ringM;
+    float cs = cos(a), sn = sin(a);
+    vec2 qRing = uRing + mat2(cs, sn, -sn, cs) * dr;
+
+    vec2 rel = q - BAND_P;
+    float off = rel.x * BAND_DIR.y - rel.y * BAND_DIR.x;
+    float bandM = exp(-off * off / 0.0081);
+    vec2 qBand = q - BAND_DIR * 0.028 * s;
+
+    vec2 moved = mix(qRing, qBand, bandM);
+    // O planetinha da foto fica parado: é o alvo do zoom
+    float keep = smoothstep(uPlanetR * 2.0, uPlanetR * 5.0, length(q - uFocus));
+    return mix(q, moved, keep);
   }
 
   void main() {
@@ -50,20 +79,21 @@ export const blackHoleFragment = /* glsl */ `
     // Zoom com o planeta migrando para o centro da tela:
     // posição na tela do planeta = cover * z * c * (1 - w) = cover * c / sqrt(z)
     float z = uZoom;
-    float w = 1.0 - pow(z, -1.5);
+    float w = 1.0 - pow(max(z, 1.0), -1.5);
     vec2 q = uFocus * w + p / (cover * z);
 
     // Parallax do mouse: some conforme o zoom aumenta
     q += uMouse * vec2(0.012, 0.008) / z;
 
-    // Lente sutil em volta da sombra: um redemoinho que "respira"
-    vec2 dr = q - uRing;
-    float rr = length(dr) / uRingR;
-    float swirl = 0.035 * exp(-pow(rr - 1.05, 2.0) * 6.0) * (0.6 + 0.4 * sin(uTime * 0.35));
-    float cs = cos(swirl), sn = sin(swirl);
-    q = uRing + mat2(cs, -sn, sn, cs) * dr;
-
-    vec3 col = sampleImg(q);
+    // Disco girando: flow map com duas fases defasadas em cruzamento, então o
+    // deslocamento nunca passa de meio ciclo e a foto não se desmancha.
+    float ph0 = fract(uTime / FLOW_T);
+    float ph1 = fract(uTime / FLOW_T + 0.5);
+    vec3 col = mix(
+      sampleImg(flow(q, (ph0 - 0.5) * FLOW_T)),
+      sampleImg(flow(q, (ph1 - 0.5) * FLOW_T)),
+      abs(1.0 - 2.0 * ph0)
+    );
 
     // Cintilação do disco: ruído escorrendo ao longo do disco, só onde já é claro
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
