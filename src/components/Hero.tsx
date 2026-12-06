@@ -34,11 +34,11 @@ export default function Hero() {
   return (
     <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:items-start max-[640px]:pt-[clamp(112px,17svh,160px)]" id="top">
       {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
-          fica à direita. No celular o título atravessa o disco, então a base
-          escurece a largura toda. */}
+          fica à direita. No celular o texto fica em cima e o buraco negro embaixo,
+          então a base escurece só a metade de cima. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(90deg,rgba(5,4,3,0.7)_0%,rgba(5,4,3,0.5)_60%,rgba(5,4,3,0.3)_100%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
+        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(180deg,rgba(5,4,3,0.55)_0%,rgba(5,4,3,0.35)_45%,transparent_58%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
       />
 
       <span

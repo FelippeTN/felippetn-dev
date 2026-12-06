@@ -13,6 +13,11 @@ const LINKS: Link[] = [
   { id: 'contato', label: 'Contato' },
 ]
 
+/* Trilha sonora do site. Coloque o arquivo em public/audio/ e aponte aqui
+   (ex.: '/audio/trilha.mp3'). Use só faixas com licença para uso em site.
+   Vazio: o botão de som some e nada é baixado. */
+const AUDIO_SRC = ''
+
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [active, setActive] = useState('')
@@ -29,7 +34,7 @@ export default function Navbar() {
   // próximas visitas (localStorage).
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio || !AUDIO_SRC) return
     let off = false
     try {
       off = localStorage.getItem('som') === 'off'
@@ -202,13 +207,15 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
+        {AUDIO_SRC ? (
+        <>
         <button
           ref={soundButtonRef}
           type="button"
           className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
           aria-pressed={playing}
-          aria-label="Tema de Interestelar"
-          title="Tema de Interestelar"
+          aria-label="Trilha sonora"
+          title="Trilha sonora"
           onClick={() => {
             const audio = audioRef.current
             if (!audio) return
@@ -240,15 +247,17 @@ export default function Navbar() {
             )}
           </svg>
         </button>
-        {/* preload="none": os ~3 MB só baixam quando o som começa a tocar. */}
+        {/* preload="none": o arquivo só baixa quando o som começa a tocar. */}
         <audio
           ref={audioRef}
-          src="/audio/interstellar-theme.mp3"
+          src={AUDIO_SRC}
           loop
           preload="none"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         />
+        </>
+        ) : null}
         <button
           ref={menuButtonRef}
           type="button"

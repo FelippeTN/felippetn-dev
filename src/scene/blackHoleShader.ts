@@ -1,30 +1,30 @@
 import { fullscreenVertex, noise } from './glsl'
 
 /**
- * Passe 1: a foto do buraco negro como textura de tela cheia.
+ * Passe 1: buraco negro 100% procedural (sem imagem externa).
  *
- * Espaço de trabalho: "unidades de altura da imagem", com a origem no centro
- * da foto. x vai de -A/2 a A/2 (A = proporção da foto) e y de -0.5 a 0.5.
- * Tudo — foco do zoom, raio do planeta, centro do anel — é medido nesse
- * espaço, então não depende do tamanho da tela.
+ * Um modelo simplificado em espaço de tela, não um raytracer:
+ *   - sombra circular e anel de fótons fino na borda;
+ *   - disco de acreção fino visto ~12° acima do plano, levemente inclinado;
+ *   - a metade de trás do disco aparece dobrada por cima da sombra (lente)
+ *     e uma imagem secundária fininha por baixo;
+ *   - efeito Doppler: o lado que vem em direção à câmera (esquerda) é mais
+ *     claro e mais branco, o que se afasta é mais fraco e mais vermelho;
+ *   - estrelas de fundo deformadas pela lente perto da sombra.
  *
- * O planeta pequeno da foto tem ~25px de raio no master de 1440px de altura.
- * Ampliado 60x ele viraria um borrão, então a partir de certo zoom ele é
- * trocado por uma esfera calculada analiticamente no mesmo lugar e tamanho.
+ * Espaço de trabalho: "mundo", em que a altura da tela vale 1 com zoom 1.
+ * O planeta (alvo do zoom) é uma esfera analítica, nítida em qualquer zoom.
  */
 export const blackHoleFragment = /* glsl */ `
   precision highp float;
 
-  uniform sampler2D uTex;
   uniform vec2 uRes;        // pixels do canvas
-  uniform float uImgAspect; // largura/altura da foto
-  uniform vec2 uFocus;      // centro do planeta (unidades de altura da imagem)
-  uniform float uPlanetR;   // raio do planeta (idem)
-  uniform vec2 uRing;       // centro da sombra do buraco negro
-  uniform float uRingR;
+  uniform vec2 uFocus;      // centro do planeta (mundo)
+  uniform float uPlanetR;   // raio do planeta (mundo)
+  uniform vec2 uHole;       // centro da sombra (mundo)
+  uniform float uHoleR;     // raio da sombra (mundo)
   uniform float uZoom;      // ~0.7 .. ~70
   uniform float uFar;       // 1 longe (zoom < 1) .. 0 a partir de zoom 1
-  uniform float uSphere;    // 0..1: foto -> esfera procedural
   uniform float uDive;      // 0..1: mergulho na atmosfera
   uniform float uDim;       // escurecimento para legibilidade do conteúdo
   uniform float uTime;
@@ -34,183 +34,183 @@ export const blackHoleFragment = /* glsl */ `
 
   ${noise}
 
-  vec2 imgUv(vec2 q) {
-    vec2 uv = q / vec2(uImgAspect, 1.0) + 0.5;
-    // A textura vem de ImageBitmap sem flip: y da imagem cresce para baixo
-    return vec2(uv.x, 1.0 - uv.y);
-  }
-
-  vec3 tex(vec2 q) {
-    return texture2D(uTex, clamp(imgUv(q), 0.001, 0.999)).rgb;
-  }
-
-  const float FLOW_T = 2.5;
-  // Faixa plana do disco na foto: um ponto sobre ela e a direção (sobe ~17°)
-  const vec2 BAND_P = vec2(0.083, -0.111);
-  const vec2 BAND_DIR = vec2(0.958, 0.287);
   // De longe, em tela larga, a sombra fica este tanto à direita do centro
   const float FAR_SHIFT = 0.6;
   // ...e este tanto abaixo (em qualquer tela)
   const float FAR_DROP = 0.15;
 
-  // 1 dentro da foto, 0 fora, com borda suave
-  float inside(vec2 q) {
-    vec2 uv = imgUv(q);
-    vec2 e = smoothstep(vec2(0.0), vec2(0.06, 0.1), uv) * smoothstep(vec2(0.0), vec2(0.06, 0.1), 1.0 - uv);
-    return e.x * e.y;
+  const float TILT = -0.12;  // giro do plano do disco na tela (rad)
+  const float FLAT = 0.21;   // achatamento do disco (seno da elevação da câmera)
+  const float R_IN = 1.55;   // borda interna do disco, em raios da sombra
+  const float R_OUT = 6.2;   // borda externa
+  const float FLOW_T = 3.0;  // ciclo do flow map do disco (s)
+
+  // Perfil radial de brilho do disco: acende na borda interna, cai para fora
+  float diskProfile(float r) {
+    return smoothstep(R_IN - 0.05, R_IN + 0.35, r)
+      * (1.0 - smoothstep(R_OUT * 0.55, R_OUT, r))
+      * pow(R_IN / max(r, R_IN), 1.15);
   }
 
-  // Onde buscar a cor em q (coordenadas da foto) depois de s segundos de giro.
-  // Anel em volta da sombra: rotação anti-horária, mais rápida perto da borda.
-  // Faixa plana: desliza em direção ao buraco, como a frente do disco passando.
-  vec2 flow(vec2 q, float s) {
-    vec2 dr = q - uRing;
-    float rr = length(dr) / uRingR;
-    float ringM = smoothstep(0.9, 1.05, rr) * (1.0 - smoothstep(2.0, 3.2, rr));
-    float a = -0.18 * pow(max(rr, 1.0), -1.5) * s * ringM;
-    float cs = cos(a), sn = sin(a);
-    vec2 qRing = uRing + mat2(cs, sn, -sn, cs) * dr;
-
-    vec2 rel = q - BAND_P;
-    float off = rel.x * BAND_DIR.y - rel.y * BAND_DIR.x;
-    float bandM = exp(-off * off / 0.0081);
-    vec2 qBand = q - BAND_DIR * 0.028 * s;
-
-    vec2 moved = mix(qRing, qBand, bandM);
-    // O planetinha da foto fica parado: é o alvo do zoom
-    float keep = smoothstep(uPlanetR * 2.0, uPlanetR * 5.0, length(q - uFocus));
-    return mix(q, moved, keep);
+  // Textura do gás girando: rotação kepleriana (mais rápida por dentro).
+  // Duas fases defasadas em cruzamento, para o cisalhamento nunca acumular.
+  float gas1(float r, float phi, float t) {
+    float a = phi + 1.6 * pow(r, -1.5) * t;
+    vec2 pr = r * vec2(cos(a), sin(a));
+    return fbm3(pr * 1.15 + vec2(r * 5.5, 0.0));
+  }
+  float gas(float r, float phi) {
+    float p0 = fract(uTime / FLOW_T);
+    float p1 = fract(uTime / FLOW_T + 0.5);
+    float a = gas1(r, phi, (p0 - 0.5) * FLOW_T);
+    float b = gas1(r, phi, (p1 - 0.5) * FLOW_T + 11.0);
+    return mix(a, b, abs(1.0 - 2.0 * p0));
   }
 
-  // A foto corta o anel no topo e à direita. O que falta sai da própria foto:
-  // - à direita do eixo perpendicular à faixa, a foto espelhada nesse eixo
-  //   (a faixa e os arcos se reencaixam, como no Gargantua simétrico);
-  // - acima do topo da foto, o arco do mesmo raio no ponto mais alto que ela
-  //   ainda cobre, esticado ao longo do círculo: os arcos são concêntricos,
-  //   então o halo fecha liso, sem emendas.
-  vec3 sampleImg(vec2 q, float s) {
-    vec3 c0 = tex(flow(q, s));
-    float w0 = inside(q);
-    if (w0 >= 0.999) return c0;
+  // Cor por temperatura: branco-dourado por dentro, cobre por fora
+  vec3 diskColor(float r, float dop) {
+    float t = clamp((r - R_IN) / (R_OUT - R_IN), 0.0, 1.0);
+    vec3 c = mix(vec3(1.0, 0.9, 0.74), vec3(1.0, 0.56, 0.24), smoothstep(0.0, 0.35, t));
+    c = mix(c, vec3(0.55, 0.22, 0.09), smoothstep(0.35, 1.0, t));
+    // Lado que se aproxima puxa para o branco, o que se afasta para o vermelho
+    c = mix(c, vec3(1.0, 0.95, 0.88), clamp(dop - 1.0, 0.0, 0.6));
+    c *= mix(vec3(1.0), vec3(1.0, 0.7, 0.55), clamp(1.0 - dop, 0.0, 0.6));
+    return c;
+  }
 
-    vec2 d = q - uRing;
-    float r = length(d);
-    float side = dot(d, BAND_DIR);
-    bool mir = side > 0.0;
-    vec2 dl = mir ? d - 2.0 * side * BAND_DIR : d;
-    // Altura máxima (relativa à sombra) com a foto inteira, fora da borda suave
-    float topY = 0.39 - uRing.y;
-    // O espelho estende a faixa até longe; o halo esticado some logo depois do anel
-    float base = mir ? 1.0 - smoothstep(0.9, 1.3, r) : 1.0;
-    float fade = mix(base, 1.0 - smoothstep(0.55, 0.75, r), smoothstep(topY - 0.12, topY, dl.y));
-    if (dl.y > topY) {
-      float ph = 3.14159265 - asin(min(topY / r, 1.0));
-      dl = r * vec2(cos(ph), sin(ph));
-    }
-    vec2 qk = uRing + dl;
-    // O espelho inverte o sentido do giro: o tempo corre ao contrário nele
-    float sk = mir ? -s : s;
-    vec3 c = tex(flow(qk, sk));
-    // Sem cópia do planetinha no espelho: perto dela, troca pelo céu 0.25 rad
-    // acima (horário) no mesmo raio, que tem o mesmo brilho do halo
-    float n = 1.0 - smoothstep(uPlanetR * 4.0, uPlanetR * 7.0, length(qk - uFocus));
-    if (n > 0.0) c = mix(c, tex(flow(uRing + mat2(0.9689, -0.2474, 0.2474, 0.9689) * dl, sk)), n);
-    return c0 * w0 + c * inside(qk) * fade * (1.0 - w0);
+  // Fator Doppler pelo lado da tela: esquerda vem em direção à câmera
+  float doppler(float x, float r) {
+    float d = 1.0 + 0.4 * clamp(-x / max(r, 1e-3), -1.0, 1.0);
+    return d * d;
+  }
+
+  float star(vec2 g, float density) {
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float h = hash12(id);
+    vec2 o = vec2(hash12(id + 7.1), hash12(id + 3.3)) - 0.5;
+    float d = length(f - o * 0.7);
+    return step(1.0 - density, h) * smoothstep(0.09, 0.0, d) * (0.35 + 0.65 * hash12(id + 1.7));
   }
 
   void main() {
-    float screenAspect = uRes.x / uRes.y;
-    vec2 p = (vUv - 0.5) * vec2(screenAspect, 1.0);
+    float aspect = uRes.x / uRes.y;
+    vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
 
-    // "cover": a foto sempre preenche a tela
-    float cover = max(screenAspect / uImgAspect, 1.0);
+    // Tela estreita (celular em pé): o buraco negro vem mais perto, para a
+    // sombra ocupar ~1/3 da largura; o disco passa das bordas
+    float k = mix(1.45, 1.0, smoothstep(0.5, 1.0, aspect));
 
-    // Zoom com o planeta migrando para o centro da tela:
-    // posição na tela do planeta = cover * z * c * (1 - w) = cover * c / sqrt(z)
+    // Zoom com o planeta migrando para o centro da tela
     float z = uZoom;
     float w = 1.0 - pow(max(z, 1.0), -1.5);
-    // Longe (uFar = 1): a câmera recua e põe o buraco negro inteiro na tela,
-    // à direita e abaixo do centro, com a inclinação da foto.
-    // Tela estreita (celular em pé): sem deslocamento lateral, fica no centro
-    vec2 farCenter = uRing + vec2(-FAR_SHIFT * smoothstep(0.75, 1.3, screenAspect), FAR_DROP);
-    vec2 q = uFocus * w + farCenter * uFar + p / (cover * z);
+    // Longe (uFar = 1): a câmera recua e enquadra o buraco negro inteiro, à
+    // direita e abaixo do centro; em tela estreita, centralizado
+    vec2 farCenter = uHole + vec2(-FAR_SHIFT * smoothstep(0.75, 1.3, aspect), FAR_DROP);
+    vec2 cam = uFocus * w + farCenter * uFar + uMouse * vec2(0.012, 0.008) / z;
+    float scale = z * k;
+    vec2 q = cam + p / scale;
 
-    // Parallax do mouse: some conforme o zoom aumenta
-    q += uMouse * vec2(0.012, 0.008) / z;
+    // ---- Coordenadas do buraco negro, em raios da sombra ----
+    vec2 d = (q - uHole) / uHoleR;
+    float cs = cos(TILT), sn = sin(TILT);
+    vec2 s = mat2(cs, sn, -sn, cs) * d;
+    float rho = length(s);
+    float outside = smoothstep(0.985, 1.015, rho);
 
-    // Disco girando: flow map com duas fases defasadas em cruzamento, então o
-    // deslocamento nunca passa de meio ciclo e a foto não se desmancha.
-    float ph0 = fract(uTime / FLOW_T);
-    float ph1 = fract(uTime / FLOW_T + 0.5);
-    vec3 col = mix(
-      sampleImg(q, (ph0 - 0.5) * FLOW_T),
-      sampleImg(q, (ph1 - 0.5) * FLOW_T),
-      abs(1.0 - 2.0 * ph0)
-    );
+    // ---- Fundo: estrelas com lente gravitacional ----
+    // Fonte = imagem - θE²/θ (lente pontual); estrelas em escala de tela,
+    // para não virarem bolhas no zoom
+    vec2 rel = q - uHole;
+    float thetaE = 2.2 * uHoleR;
+    vec2 src = q - rel * min(thetaE * thetaE / max(dot(rel, rel), 1e-6), 3.0);
+    vec2 sp = (src - cam) * scale + cam * 0.35;
+    vec3 col = vec3(0.0);
+    col += vec3(1.0, 0.93, 0.86) * star(sp * 70.0, 0.035);
+    col += vec3(0.85, 0.88, 1.0) * star(sp * 140.0 + 31.0, 0.05) * 0.55;
+    // Poeira quente bem fraca, para o céu não ser preto chapado
+    col += vec3(0.07, 0.045, 0.035) * smoothstep(0.35, 0.85, fbm3(sp * 1.6 + 4.0));
+    // Brilho difuso do disco espalhado em volta
+    col += vec3(1.0, 0.55, 0.25) * 0.16 * exp(-max(rho - 1.0, 0.0) * 0.45);
+    col *= outside;
 
-    // De longe, o céu acima da faixa apaga com a distância da sombra: some a
-    // borda reta do topo da foto (e do seu espelho)
-    vec2 dSky = q - uRing;
-    float hSky = dot(dSky, vec2(-BAND_DIR.y, BAND_DIR.x));
-    col *= 1.0 - uFar * smoothstep(0.6, 0.95, length(dSky)) * smoothstep(0.05, 0.3, hSky);
+    // ---- Metade de trás do disco, dobrada por cima da sombra ----
+    if (rho > 0.98 && rho < 6.0) {
+      float up = s.y / rho;
+      float rl = R_IN + (rho - 1.06) * 3.4;
+      float prof = diskProfile(rl);
+      if (prof > 0.0) {
+        float psi = atan(s.y, s.x);
+        float top = smoothstep(-0.1, 0.35, up);
+        float g = gas(rl, 3.14159 - psi);
+        float dop = doppler(s.x, rho);
+        col += diskColor(rl, dop) * prof * top * dop * (0.4 + 0.9 * g) * 1.1;
+      }
+      // Imagem secundária: arco fino por baixo da sombra
+      float bot = exp(-pow((rho - 1.1) / 0.03, 2.0)) * smoothstep(0.1, -0.4, up);
+      col += vec3(1.0, 0.7, 0.42) * bot * 0.55 * doppler(s.x, rho);
+    }
 
-    // Cintilação do disco: ruído escorrendo ao longo do disco, só onde já é claro
-    float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    vec2 flowUv = vec2(q.x * 9.0 - uTime * 0.25, q.y * 26.0 + q.x * 4.0);
-    float flicker = fbm3(flowUv) - 0.5;
-    col *= 1.0 + 0.22 * flicker * smoothstep(0.25, 0.85, lum);
-    col += vec3(1.0, 0.62, 0.32) * 0.05 * smoothstep(0.6, 1.0, lum) * (0.5 + 0.5 * sin(uTime * 0.6));
+    // ---- Anel de fótons ----
+    float ring = exp(-pow((rho - 1.03) / 0.014, 2.0));
+    col += vec3(1.0, 0.86, 0.68) * ring * 0.9 * (0.6 + 0.4 * doppler(s.x, rho));
 
-    // ---- Esfera procedural no lugar do pontinho da foto ----
-    if (uSphere > 0.0) {
+    // ---- Disco visto de frente (achatado) ----
+    vec2 dd = vec2(s.x, s.y / FLAT);
+    float r = length(dd);
+    float prof = diskProfile(r);
+    if (prof > 0.0) {
+      // A metade de trás, vista direto, fica atrás da sombra
+      float front = dd.y < 0.0 ? 1.0 : outside;
+      float phi = atan(dd.y, dd.x);
+      float g = gas(r, phi);
+      float dop = doppler(dd.x, r);
+      col += diskColor(r, dop) * prof * dop * (0.35 + 1.0 * g) * front * 1.2;
+    }
+
+    // Tonemap suave: o centro quente estoura sem virar branco chapado
+    col = 1.0 - exp(-col * 1.35);
+
+    // ---- Planeta: esfera procedural, o alvo do zoom ----
+    {
       vec2 dp = (q - uFocus) / uPlanetR;
-      float d = length(dp);
-      float aa = fwidth(d) * 1.5;
+      float dl = length(dp);
+      float aa = fwidth(dl) * 1.5;
 
-      // Luz vem da direita e de trás (o disco), igual ao recorte claro da foto
-      vec3 L = normalize(vec3(0.95, 0.18, -0.25));
-      // Halo de atmosfera fora do disco, mais forte do lado iluminado
-      float outer = exp(-max(d - 1.0, 0.0) * 7.0) * step(1.0, d);
-      float litSide = clamp(dot(dp / max(d, 1e-4), L.xy) * 0.8 + 0.5, 0.0, 1.0);
-      vec3 halo = vec3(1.0, 0.78, 0.52) * outer * pow(litSide, 3.0) * 0.9;
+      // Luz vem do buraco negro, à direita
+      vec3 L = normalize(vec3(0.95, 0.12, -0.25));
+      float outer = exp(-max(dl - 1.0, 0.0) * 7.0) * step(1.0, dl);
+      float litSide = clamp(dot(dp / max(dl, 1e-4), L.xy) * 0.8 + 0.5, 0.0, 1.0);
+      col += vec3(1.0, 0.78, 0.52) * outer * pow(litSide, 3.0) * 0.8;
 
-      vec3 planet = col;
-      if (d < 1.0 + aa) {
-        float dz = sqrt(max(1.0 - d * d, 0.0));
+      if (dl < 1.0 + aa) {
+        float dz = sqrt(max(1.0 - dl * dl, 0.0));
         vec3 n = vec3(dp, dz);
 
         // Oceano raso: azul-acinzentado, com faixas de nuvem lentas
         vec2 sph = vec2(atan(n.x, n.z), n.y);
-        float clouds = fbm3(sph * vec2(3.2, 5.0) + vec2(uTime * 0.02, 0.0));
-        clouds = smoothstep(0.45, 0.8, clouds);
+        float clouds = smoothstep(0.45, 0.8, fbm3(sph * vec2(3.2, 5.0) + vec2(uTime * 0.02, 0.0)));
 
         float diff = max(dot(n, L), 0.0);
         float fres = pow(1.0 - dz, 3.0);
         vec3 ocean = mix(vec3(0.05, 0.075, 0.09), vec3(0.42, 0.47, 0.5), clouds * 0.7);
         vec3 lit = ocean * (0.04 + 1.25 * diff);
-        // Reflexo especular do disco no oceano
         vec3 h = normalize(L + vec3(0.0, 0.0, 1.0));
         lit += vec3(1.0, 0.82, 0.6) * pow(max(dot(n, h), 0.0), 60.0) * 0.9 * (1.0 - clouds);
-        // Atmosfera na borda iluminada
         lit += vec3(1.0, 0.8, 0.58) * fres * pow(diff, 0.6) * 1.2;
-        // Lado noturno recebe um pouco do brilho alaranjado do disco
         lit += vec3(0.35, 0.18, 0.08) * 0.05 * (1.0 - diff);
 
-        planet = mix(col, lit, smoothstep(1.0 + aa, 1.0 - aa, d));
+        col = mix(col, lit, smoothstep(1.0 + aa, 1.0 - aa, dl));
       }
-      planet += halo;
-      col = mix(col, planet, uSphere);
     }
 
     // ---- Mergulho: nuvens passando rápido e um clarão quente ----
     if (uDive > 0.0) {
-      vec2 c = p;
-      float r = length(c);
-      float ang = atan(c.y, c.x);
-      float streak = fbm3(vec2(ang * 3.0, 1.0 / (r + 0.15) * 2.0 - uTime * 2.4));
+      float rr = length(p);
+      float ang = atan(p.y, p.x);
+      float streak = fbm3(vec2(ang * 3.0, 1.0 / (rr + 0.15) * 2.0 - uTime * 2.4));
       vec3 cloud = mix(vec3(0.55, 0.58, 0.6), vec3(0.95, 0.88, 0.78), streak);
-      float k = smoothstep(0.0, 0.65, uDive);
-      col = mix(col, cloud * (0.7 + 0.5 * streak), k);
+      col = mix(col, cloud * (0.7 + 0.5 * streak), smoothstep(0.0, 0.65, uDive));
       col += vec3(1.0, 0.75, 0.5) * 0.35 * sin(3.14159 * clamp(uDive, 0.0, 1.0));
     }
 
