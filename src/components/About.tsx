@@ -1,15 +1,12 @@
 import { useReveal } from '../hooks/useReveal'
-import { useTilt } from '../hooks/useTilt'
-import { useScrollProgress } from '../hooks/useScrollProgress'
 import { pt as content } from '../content/siteContent'
+import SectionHead from './SectionHead'
 
 const { about } = content
 
-/* Variantes geradas por scripts/images.mjs (ver public/img/).
-   O retrato usa Felippe.jpg; o hero usa a nova versão sem fundo. */
-const PHOTO_SIZES = '(max-width: 640px) 92vw, 280px'
+/* Variantes geradas por scripts/images.mjs (ver public/img/). */
+const PHOTO_SIZES = '(max-width: 640px) 92vw, 30vw'
 
-/* Fotos de eventos e palestras. Todas geradas em 320/440/640. */
 const PHOTOS = [
   {
     name: 'fastapi',
@@ -33,152 +30,66 @@ const RETRATO_SRCSET = {
   webp: '/img/retrato-400.webp 400w, /img/retrato-600.webp 600w, /img/retrato-785.webp 785w',
   png: '/img/retrato-400.png 400w, /img/retrato-600.png 600w, /img/retrato-785.png 785w',
 }
-const RETRATO_SIZES = '(max-width: 1024px) min(420px, 92vw), 32vw'
+const RETRATO_SIZES = '(max-width: 1024px) min(420px, 92vw), 30vw'
 
 type Photo = (typeof PHOTOS)[number]
 
-/* Miniatura clicável: abre o master em tamanho cheio numa nova aba. */
-function PhotoCard({ photo }: { photo: Photo }) {
+/* Miniatura clicável que entra por clip-path, com atraso escalonado. */
+function PhotoCard({ photo, index }: { photo: Photo; index: number }) {
+  const ref = useReveal<HTMLAnchorElement>()
   const { name, alt, caption } = photo
   const srcSet = (ext: string) =>
     `/img/${name}-320.${ext} 320w, /img/${name}-440.${ext} 440w, /img/${name}-640.${ext} 640w`
 
   return (
     <a
+      ref={ref}
       href={`/img/${name}-640.jpg`}
       target="_blank"
       rel="noreferrer"
       aria-label={`Abrir foto em tamanho real, em nova aba: ${alt}`}
-      className="group relative block overflow-hidden rounded-lg"
+      className="reveal-clip group block"
+      style={{ '--reveal-delay': `${index * 0.12}s` } as React.CSSProperties}
     >
-      <picture>
-        <source type="image/avif" srcSet={srcSet('avif')} sizes={PHOTO_SIZES} />
-        <source type="image/webp" srcSet={srcSet('webp')} sizes={PHOTO_SIZES} />
-        <img
-          src={`/img/${name}-440.jpg`}
-          srcSet={srcSet('jpg')}
-          sizes={PHOTO_SIZES}
-          width={440}
-          height={330}
-          alt={alt}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          className="h-[205px] w-full object-cover transition-transform duration-500 ease-out-expo group-hover:scale-[1.04] group-focus-visible:scale-[1.04]"
-        />
-      </picture>
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-3 py-2 font-mono text-[11px] uppercase tracking-[0.16em] text-ink/90">
+      <span className="block overflow-hidden">
+        <picture>
+          <source type="image/avif" srcSet={srcSet('avif')} sizes={PHOTO_SIZES} />
+          <source type="image/webp" srcSet={srcSet('webp')} sizes={PHOTO_SIZES} />
+          <img
+            src={`/img/${name}-440.jpg`}
+            srcSet={srcSet('jpg')}
+            sizes={PHOTO_SIZES}
+            width={440}
+            height={330}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            className="aspect-[4/3] w-full object-cover grayscale transition-[transform,filter] duration-700 ease-out-expo group-hover:scale-[1.04] group-hover:grayscale-0 group-focus-visible:grayscale-0"
+          />
+        </picture>
+      </span>
+      <span className="mt-2 block font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
         {caption}
       </span>
     </a>
   )
 }
 
-type Feature = (typeof about.features)[number]
-
-/* Larguras do bento grid (12 colunas): pares 7/5, 5/7, 8/4 criam ritmo assimétrico */
-const BENTO_SPANS = [
-  'lg:col-span-7',
-  'lg:col-span-5',
-  'lg:col-span-5',
-  'lg:col-span-7',
-  'lg:col-span-8',
-  'lg:col-span-4',
-]
-
-/* Card do bento com tilt 3D (segue o cursor) + reflexo que acompanha o ponteiro */
-function BentoCard({ feature, index }: { feature: Feature; index: number }) {
-  const tilt = useTilt<HTMLDivElement>({ max: 6, scale: 1.015 })
-  const n = String(index + 1).padStart(2, '0')
-
-  return (
-    <div
-      ref={tilt}
-      className={`group relative overflow-hidden rounded-2xl border border-line bg-bg-soft p-8 transition-[border-color,background-color] duration-500 ease-out-expo will-change-transform hover:border-line-strong hover:bg-surface ${BENTO_SPANS[index % BENTO_SPANS.length]}`}
-    >
-      {/* Reflexo que segue o cursor (glare) */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 bg-[radial-gradient(360px_circle_at_var(--gx,50%)_var(--gy,50%),rgba(255,255,255,0.06),transparent_55%)]"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-3 -top-7 select-none font-mono text-[110px] font-bold leading-none text-ink/[0.035] transition-colors duration-500 group-hover:text-accent/[0.06]"
-      >
-        {n}
-      </span>
-      <span className="relative font-mono text-[12px] tracking-[0.14em] text-accent">{n}</span>
-      <h3 className="relative mb-2.5 mt-5 text-[16px] font-bold uppercase tracking-[0.03em] [font-stretch:110%]">
-        {feature.title}
-      </h3>
-      <p className="relative max-w-[480px] text-sm leading-[1.65] text-muted">
-        {feature.description}
-      </p>
-    </div>
-  )
-}
-
 export default function About() {
-  const section = useScrollProgress<HTMLElement>()
-  const head = useReveal<HTMLDivElement>()
-  const intro = useReveal<HTMLDivElement>()
-  const grid = useReveal<HTMLDivElement>()
+  const statement = useReveal<HTMLParagraphElement>()
+  const portrait = useReveal<HTMLElement>()
+  const fact = useReveal<HTMLDivElement>()
+  const list = useReveal<HTMLOListElement>()
 
   return (
-    <section className="relative overflow-hidden py-[clamp(96px,14vh,160px)]" id="sobre" ref={section}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-[18%] h-px w-full origin-left bg-linear-to-r from-transparent via-accent/45 to-transparent [transform:scaleX(var(--scroll-reveal,0))]"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[clamp(20px,5vw,96px)] top-[18%] select-none font-mono text-[clamp(80px,13vw,190px)] font-bold leading-none text-ink/[0.025] [transform:translate3d(0,var(--scroll-shift-md,0px),0)]"
-      >
-        01
-      </span>
-
+    <section className="relative py-[clamp(96px,16vh,180px)]" id="sobre">
       <div className="wrap">
-        <div
-          className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
-          ref={head}
-        >
-          <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{about.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 01</span>
-        </div>
+        <SectionHead index="01" label="Sobre" title={about.title} />
 
-        <div
-          className="reveal mb-[clamp(40px,6vh,72px)] grid gap-[clamp(32px,5vw,72px)] lg:grid-cols-[minmax(0,0.95fr)_minmax(300px,0.45fr)] lg:items-start"
-          ref={intro}
-        >
-          <div>
-            <p className="text-[clamp(20px,2.4vw,30px)] font-medium leading-[1.45] tracking-[-0.01em] text-muted">
-              {about.description}
-            </p>
-
-          <div
-            className="mt-12 border-t border-line pt-8"
-            style={{ transform: 'translate3d(0, var(--scroll-shift-sm, 0px), 0)' }}
-          >
-            <span className="mb-2 block font-mono text-[12px] uppercase tracking-[0.2em] text-accent">
-              {about.funFactLabel}
-            </span>
-            <p className="max-w-[640px] text-base leading-[1.6] text-muted">{about.funFact}</p>
-
-            <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              {PHOTOS.map((photo) => (
-                <PhotoCard key={photo.name} photo={photo} />
-              ))}
-            </div>
-          </div>
-          </div>
-
-          <figure
-            className="relative overflow-hidden rounded-2xl border border-line bg-bg-soft max-lg:max-w-[420px]"
-            style={{
-              transform: 'translate3d(0, var(--scroll-shift-sm, 0px), 0)',
-            }}
-          >
-            <picture>
+        <div className="grid gap-[clamp(32px,5vw,96px)] lg:grid-cols-[minmax(260px,0.42fr)_minmax(0,1fr)]">
+          <figure ref={portrait} className="reveal-clip relative self-start bg-surface max-lg:max-w-[420px]">
+            <picture className="block">
               <source type="image/avif" srcSet={RETRATO_SRCSET.avif} sizes={RETRATO_SIZES} />
               <source type="image/webp" srcSet={RETRATO_SRCSET.webp} sizes={RETRATO_SIZES} />
               <img
@@ -188,24 +99,59 @@ export default function About() {
                 width={785}
                 height={861}
                 alt="Retrato de Felippe Toscano Nalim"
-                loading="lazy"
                 decoding="async"
                 draggable={false}
-                className="aspect-[4/5] w-full object-cover object-center [filter:contrast(1.04)_saturate(0.92)]"
+                className="aspect-[4/5] w-full object-cover object-top grayscale [filter:grayscale(1)_contrast(1.08)]"
               />
             </picture>
-            <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-5 pb-5 pt-16 font-mono text-[11px] uppercase tracking-[0.18em] text-ink/85">
-              Felippe Toscano Nalim
+            <figcaption className="flex justify-between border-t border-line bg-bg px-0 pt-3 font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+              <span>Felippe Toscano Nalim</span>
+              <span>RJ</span>
             </figcaption>
           </figure>
+
+          <div>
+            <p
+              ref={statement}
+              className="reveal text-[clamp(22px,2.7vw,40px)] font-medium leading-[1.22] tracking-[-0.02em] text-ink"
+            >
+              {about.description}
+            </p>
+
+            <div ref={fact} className="reveal mt-[clamp(40px,6vh,72px)] grid gap-6 border-t border-line pt-6 md:grid-cols-[180px_minmax(0,1fr)]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
+                {about.funFactLabel}
+              </span>
+              <p className="max-w-[620px] text-[15px] leading-[1.65] text-ink-soft">{about.funFact}</p>
+            </div>
+
+            <div className="mt-8 grid gap-4 sm:grid-cols-3">
+              {PHOTOS.map((photo, i) => (
+                <PhotoCard key={photo.name} photo={photo} index={i} />
+              ))}
+            </div>
+          </div>
         </div>
 
-        {/* Bento grid assimétrico: tamanhos variados quebram a monotonia */}
-        <div className="reveal-stagger grid grid-cols-1 gap-4 lg:grid-cols-12" ref={grid}>
+        <ol
+          ref={list}
+          className="reveal-stagger mt-[clamp(72px,12vh,140px)] grid gap-px border border-line bg-line sm:grid-cols-2 lg:grid-cols-3"
+        >
           {about.features.map((feature, i) => (
-            <BentoCard feature={feature} index={i} key={feature.title} />
+            <li
+              key={feature.title}
+              className="group relative bg-bg p-[clamp(24px,2.4vw,36px)] transition-colors duration-500 hover:bg-bg-soft"
+            >
+              <span className="font-mono text-[11px] tracking-[0.14em] text-muted">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <h3 className="mt-6 text-[17px] font-bold uppercase leading-tight tracking-[0.01em] [font-stretch:115%]">
+                {feature.title}
+              </h3>
+              <p className="mt-3 max-w-[420px] text-[14.5px] leading-[1.65] text-muted">{feature.description}</p>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </section>
   )

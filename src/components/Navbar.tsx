@@ -13,54 +13,12 @@ const LINKS: Link[] = [
   { id: 'contato', label: 'Contato' },
 ]
 
-/* Trilha sonora do site. Coloque o arquivo em public/audio/ e aponte aqui
-   (ex.: '/audio/trilha.mp3'). Use só faixas com licença para uso em site.
-   Vazio: o botão de som some e nada é baixado. */
-const AUDIO_SRC = ''
-
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [active, setActive] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const progressRef = useRef<HTMLSpanElement>(null)
-  const audioRef = useRef<HTMLAudioElement>(null)
-  const soundButtonRef = useRef<HTMLButtonElement>(null)
-  const [playing, setPlaying] = useState(false)
-
-  // Som ligado por padrão. Navegadores bloqueiam áudio antes da primeira
-  // interação, então: tenta tocar ao abrir e, se for barrado, toca no
-  // primeiro toque, clique ou tecla. Quem desligar o som fica sem ele nas
-  // próximas visitas (localStorage).
-  useEffect(() => {
-    const audio = audioRef.current
-    if (!audio || !AUDIO_SRC) return
-    let off = false
-    try {
-      off = localStorage.getItem('som') === 'off'
-    } catch {
-      // sem storage: segue o padrão
-    }
-    if (off) return
-
-    const events = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const
-    const stop = () => events.forEach((type) => window.removeEventListener(type, onGesture, true))
-    const tryPlay = () =>
-      audio
-        .play()
-        .then(stop)
-        .catch(() => {})
-    function onGesture(event: Event) {
-      // O próprio botão de som decide sozinho
-      if (soundButtonRef.current?.contains(event.target as Node)) return stop()
-      if (audio && audio.paused) tryPlay()
-      else stop()
-    }
-
-    events.forEach((type) => window.addEventListener(type, onGesture, { capture: true, passive: true }))
-    tryPlay()
-    return stop
-  }, [])
 
   useEffect(() => {
     // `scrolled` é booleano e só muda ao cruzar o limiar, então o React
@@ -127,7 +85,7 @@ export default function Navbar() {
       <header
         className={`fixed left-1/2 z-[100] flex -translate-x-1/2 items-center overflow-hidden border transition-[top,width,height,border-radius,background-color,border-color,box-shadow,backdrop-filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           scrolled || menuOpen
-            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/80 shadow-[0_24px_80px_rgba(0,0,0,0.38)] backdrop-blur-[18px]'
+            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/95 shadow-[0_18px_50px_-20px_rgba(20,20,20,0.35)] backdrop-blur-[18px]'
             : 'top-[env(safe-area-inset-top)] h-[76px] w-full rounded-none border-transparent bg-transparent shadow-none backdrop-blur-0'
         }`}
       >
@@ -163,7 +121,7 @@ export default function Navbar() {
               src="/code.svg"
               alt=""
               className={`h-full w-full object-contain transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                scrolled ? 'scale-95 invert' : 'scale-100 invert'
+                scrolled ? 'scale-95' : 'scale-100'
               }`}
               draggable={false}
             />
@@ -194,7 +152,7 @@ export default function Navbar() {
                     aria-current={isActive ? 'true' : undefined}
                     className={`relative block rounded-full px-4 py-2 font-mono text-[11px] uppercase tracking-[0.14em] transition-[background-color,color] duration-[300ms] ease-out-expo ${
                       isActive
-                        ? 'bg-ink text-bg shadow-[0_10px_30px_rgba(242,240,237,0.12)]'
+                        ? 'bg-ink text-bg'
                         : 'text-muted hover:bg-ink/[0.06] hover:text-ink focus-visible:bg-ink/[0.06] focus-visible:text-ink'
                     }`}
                   >
@@ -207,57 +165,6 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
-        {AUDIO_SRC ? (
-        <>
-        <button
-          ref={soundButtonRef}
-          type="button"
-          className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
-          aria-pressed={playing}
-          aria-label="Trilha sonora"
-          title="Trilha sonora"
-          onClick={() => {
-            const audio = audioRef.current
-            if (!audio) return
-            const turnOn = audio.paused
-            if (turnOn) audio.play().catch(() => {})
-            else audio.pause()
-            try {
-              localStorage.setItem('som', turnOn ? 'on' : 'off')
-            } catch {
-              // sem storage: vale só nesta visita
-            }
-          }}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 24 24"
-            className="h-[18px] w-[18px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M11 5 6 9H3v6h3l5 4V5Z" />
-            {playing ? (
-              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
-            ) : (
-              <path d="m16 9 5 6M21 9l-5 6" />
-            )}
-          </svg>
-        </button>
-        {/* preload="none": o arquivo só baixa quando o som começa a tocar. */}
-        <audio
-          ref={audioRef}
-          src={AUDIO_SRC}
-          loop
-          preload="none"
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-        />
-        </>
-        ) : null}
         <button
           ref={menuButtonRef}
           type="button"
@@ -279,7 +186,7 @@ export default function Navbar() {
       <nav
         id="mobile-nav"
         aria-label="Navegação mobile"
-        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-[18px] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
+        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_60px_-24px_rgba(20,20,20,0.4)] backdrop-blur-[18px] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
           menuOpen
             ? 'visible translate-y-0 opacity-100'
             : 'invisible pointer-events-none -translate-y-2 opacity-0'

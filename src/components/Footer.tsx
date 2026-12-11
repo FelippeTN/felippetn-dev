@@ -53,11 +53,10 @@ export default function Footer() {
   const content = useReveal<HTMLDivElement>()
 
   return (
-    <footer className="relative overflow-hidden border-t border-line bg-bg-soft/45" ref={footer}>
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-accent/70 to-transparent" />
-      <span
+    <footer className="theme-dark relative overflow-hidden" ref={footer}>
+            <span
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-[-0.18em] left-1/2 select-none whitespace-nowrap text-[clamp(86px,17vw,260px)] font-extrabold uppercase leading-none text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.055)] [font-stretch:118%] max-[640px]:hidden"
+        className="pointer-events-none absolute bottom-[-0.18em] left-1/2 select-none whitespace-nowrap text-[clamp(86px,17vw,260px)] font-extrabold uppercase leading-none text-transparent [-webkit-text-stroke:1px_var(--color-line-strong)] [font-stretch:118%] max-[640px]:hidden"
         style={{
           opacity: 'var(--scroll-opacity, 0.2)',
           transform: 'translate3d(calc(-50% + var(--scroll-shift-sm, 0px)), 0, 0)',

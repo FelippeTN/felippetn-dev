@@ -1,91 +1,108 @@
+import { useState } from 'react'
+import { useReducedMotion } from '../hooks/useReducedMotion'
 import { useReveal } from '../hooks/useReveal'
-import { useScrollProgress } from '../hooks/useScrollProgress'
+import { useFlythrough } from '../effects/useFlythrough'
 import { pt as content } from '../content/siteContent'
+import SectionHead from './SectionHead'
 
 const { experience } = content
+const COUNT = experience.items.length
 
-export default function Experience() {
-  const section = useScrollProgress<HTMLElement>()
-  const timeline = useScrollProgress<HTMLDivElement>()
-  const head = useReveal<HTMLDivElement>()
-  const list = useReveal<HTMLDivElement>()
-  const intro = useReveal<HTMLParagraphElement>()
+type Item = (typeof experience.items)[number]
+
+const shortCompany = (company: string) => company.split(' — ')[0].split(' · ')[0].split(' - ')[0]
+
+function Card({ item, index }: { item: Item; index: number }) {
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-line pb-4 font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+        <span>{String(index + 1).padStart(2, '0')} / {String(COUNT).padStart(2, '0')}</span>
+        <span>{item.period}</span>
+      </div>
+      <h3 className="display-type mt-6 text-[clamp(26px,3.4vw,52px)]">{item.title}</h3>
+      <p className="mt-3 text-[15px] font-semibold text-ink-soft">{item.company}</p>
+      <p className="mt-5 text-[15px] leading-[1.65] text-muted">{item.description}</p>
+      <ul className="mt-6 grid gap-2 border-t border-line pt-5 text-[14px] leading-[1.5] text-ink-soft">
+        {item.achievements.map((a) => (
+          <li key={a} className="grid grid-cols-[18px_1fr]">
+            <span aria-hidden="true" className="text-faint">—</span>
+            {a}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function ExperienceList() {
+  const list = useReveal<HTMLOListElement>()
+  return (
+    <section className="relative py-[clamp(96px,16vh,180px)]" id="experiencia">
+      <div className="wrap">
+        <SectionHead index="03" label="Trajetória" title={experience.title} intro={experience.description} />
+        <ol ref={list} className="reveal-stagger grid gap-px border border-line bg-line lg:grid-cols-2">
+          {experience.items.map((item, i) => (
+            <li key={item.title + item.period} className="bg-bg p-[clamp(24px,3vw,44px)]">
+              <Card item={item} index={i} />
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+function ExperienceFlythrough() {
+  const [active, setActive] = useState(0)
+  const { track, world, meter } = useFlythrough(COUNT, setActive)
 
   return (
-    <section className="relative overflow-hidden py-[clamp(96px,14vh,160px)]" id="experiencia" ref={section}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[clamp(24px,6vw,120px)] top-[8%] select-none font-mono text-[clamp(90px,17vw,260px)] font-bold leading-none text-ink/[0.025] [transform:translate3d(0,var(--scroll-shift-md-neg,0px),0)]"
-      >
-        03
-      </span>
-
+    <section className="relative pt-[clamp(96px,16vh,180px)]" id="experiencia">
       <div className="wrap">
-        <div
-          className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
-          ref={head}
-        >
-          <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{experience.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 03</span>
-        </div>
+        <SectionHead index="03" label="Trajetória" title={experience.title} intro={experience.description} className="!mb-0" />
+      </div>
 
-        <p
-          className="reveal mb-[clamp(40px,6vh,64px)] max-w-[680px] text-[clamp(16px,1.8vw,20px)] leading-[1.55] text-muted"
-          ref={intro}
-        >
-          {experience.description}
-        </p>
-
-        <div className="relative border-t border-line" ref={timeline}>
-          <span
+      <div ref={track} className="relative" style={{ height: `${COUNT * 90 + 60}svh` }}>
+        <div className="sticky top-0 h-svh overflow-hidden [perspective:1000px]">
+          {/* Piso em perspectiva: as linhas correm com a câmera e vendem a profundidade */}
+          <div
             aria-hidden="true"
-            className="absolute bottom-0 left-[5px] top-0 w-px bg-line-strong lg:left-[219px]"
-          />
-          <span
-            aria-hidden="true"
-            className="absolute bottom-0 left-[5px] top-0 w-px origin-top bg-accent shadow-ember-rail [transform:scaleY(var(--scroll-progress,0))] lg:left-[219px]"
+            className="pointer-events-none absolute bottom-[-10%] left-[-50%] h-[70%] w-[200%] origin-bottom [transform:rotateX(78deg)] [mask-image:linear-gradient(to_top,black,transparent_85%)]"
+            style={{
+              backgroundImage:
+                'linear-gradient(var(--color-line-strong) 1px, transparent 1px), linear-gradient(90deg, var(--color-line-strong) 1px, transparent 1px)',
+              backgroundSize: '90px 90px',
+              backgroundPosition: 'center calc(var(--fly, 0) * 900px)',
+            }}
           />
 
-          <div className="reveal-stagger relative flex flex-col" ref={list}>
-            {experience.items.map((item) => (
+          <div ref={world} className="absolute inset-0 [transform-style:preserve-3d]">
+            {experience.items.map((item, i) => (
               <article
-                className="group relative grid grid-cols-[220px_1fr] gap-[clamp(20px,4vw,64px)] border-b border-line py-[clamp(32px,5vh,56px)] pl-8 transition-colors duration-300 hover:bg-bg-soft/40 max-[760px]:grid-cols-1 max-[760px]:gap-4 lg:pl-0"
-                key={`${item.title}-${item.company}`}
+                key={item.title + item.period}
+                className="absolute left-1/2 top-1/2 w-[min(720px,88vw)] border border-line-strong bg-bg p-[clamp(22px,3vw,44px)] shadow-[0_40px_80px_-40px_rgba(20,20,20,0.35)] will-change-transform"
               >
-                <span
-                  aria-hidden="true"
-                  className="absolute left-0 top-[clamp(32px,5vh,56px)] h-3 w-3 rounded-full border border-accent bg-bg shadow-ember-dot transition-[transform,background-color] duration-300 group-hover:scale-125 group-hover:bg-accent lg:left-[214px]"
-                />
-                <div className="flex flex-col gap-3">
-                  <span className="font-mono text-[12px] uppercase tracking-[0.14em] text-accent">
-                    {item.period}
-                  </span>
-                  <span className="h-px w-10 bg-line-strong transition-[width] duration-[400ms] ease-out-expo group-hover:w-16" />
-                </div>
-
-                <div>
-                  <h3 className="text-[clamp(20px,2.6vw,32px)] font-extrabold uppercase leading-[1.08] tracking-[-0.01em] [font-stretch:110%]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-1.5 text-[15px] font-medium text-ink-soft">{item.company}</p>
-                  <p className="mt-4 max-w-[720px] text-[15px] leading-[1.65] text-muted">
-                    {item.description}
-                  </p>
-
-                  <ul className="mt-5 grid gap-2.5">
-                    {item.achievements.map((achievement) => (
-                      <li className="flex gap-3 text-sm leading-[1.5] text-muted" key={achievement}>
-                        <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-accent" />
-                        {achievement}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <Card item={item} index={i} />
               </article>
             ))}
+          </div>
+
+          {/* HUD: empresa atual e progresso da viagem */}
+          <div className="wrap pointer-events-none absolute inset-x-0 bottom-[clamp(16px,4vh,40px)] flex items-end justify-between gap-6 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+            <span aria-hidden="true">
+              {shortCompany(experience.items[active].company)} · {experience.items[active].period.split(' · ')[0]}
+            </span>
+            <span className="relative block h-px w-[min(240px,30vw)] bg-line-strong">
+              <span ref={meter} className="absolute inset-0 origin-left scale-x-0 bg-ink" />
+            </span>
           </div>
         </div>
       </div>
     </section>
   )
+}
+
+export default function Experience() {
+  const reduced = useReducedMotion()
+  return reduced ? <ExperienceList /> : <ExperienceFlythrough />
 }

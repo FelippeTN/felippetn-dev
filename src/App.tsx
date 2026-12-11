@@ -1,4 +1,3 @@
-import SpaceCanvas from './components/SpaceCanvas'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import Marquee from './components/Marquee'
@@ -10,6 +9,7 @@ import Projects from './components/Projects'
 import Tcc from './components/Tcc'
 import Contact from './components/Contact'
 import Footer from './components/Footer'
+import ClipZone from './effects/ClipZone'
 
 export default function App() {
   return (
@@ -17,7 +17,6 @@ export default function App() {
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>
-      <SpaceCanvas />
       <Navbar />
       <main id="conteudo">
         <Hero />
@@ -26,8 +25,11 @@ export default function App() {
         <Skills />
         <Experience />
         <Education />
-        <Projects />
-        <Tcc />
+        {/* Bloco escuro: abre por clip-path circular ao entrar na tela */}
+        <ClipZone>
+          <Projects />
+          <Tcc />
+        </ClipZone>
         <Contact />
       </main>
       <Footer />

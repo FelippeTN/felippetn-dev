@@ -1,87 +1,46 @@
-import { useEffect, useState } from 'react'
-import { useReveal } from '../hooks/useReveal'
-import { useHorizontalScroll } from '../hooks/useHorizontalScroll'
+import { useState } from 'react'
 import { useReducedMotion } from '../hooks/useReducedMotion'
+import { useCylinder } from '../effects/useCylinder'
 import { pt as content } from '../content/siteContent'
+import SectionHead from './SectionHead'
 
 const { skills } = content
+const COUNT = skills.categories.length
 
 type Category = (typeof skills.categories)[number]
 
-/* Painel editorial: número fantasma gigante, título display, pills escaneáveis */
-function SkillPanel({
-  category,
-  index,
-  className = '',
-  tilt = false,
-}: {
-  category: Category
-  index: number
-  className?: string
-  tilt?: boolean
-}) {
+function FaceBody({ category, index }: { category: Category; index: number }) {
   return (
-    <div
-      className={`group relative flex flex-col justify-center ${className}`}
-      {...(tilt ? { 'data-tilt': '' } : {})}
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none select-none font-mono text-[clamp(80px,10vw,140px)] font-bold leading-[0.85] text-ink/[0.05] transition-colors duration-700 group-hover:text-accent/[0.08]"
-      >
-        {String(index + 1).padStart(2, '0')}
-      </span>
-      <span className="mt-2 h-px w-12 bg-accent transition-[width] duration-500 ease-out-expo group-hover:w-20" />
-      <h3 className="display-type mt-6 text-[clamp(24px,2.6vw,40px)]">{category.title}</h3>
-      <div className="mt-8 flex max-w-[560px] flex-wrap gap-2">
-        {category.skills.map((skill) => (
-          <span className="tag hover:border-line-strong hover:text-ink" key={skill}>
-            {skill}
-          </span>
-        ))}
+    <>
+      <div className="flex items-start justify-between font-mono text-[11px] uppercase tracking-[0.18em] opacity-70">
+        <span>{String(index + 1).padStart(2, '0')} / {String(COUNT).padStart(2, '0')}</span>
+        <span>{category.skills.length} itens</span>
       </div>
-    </div>
+      <h3 className="display-type mt-[clamp(20px,4vh,40px)] text-[clamp(24px,2.6vw,40px)] leading-[0.95]">
+        {category.title}
+      </h3>
+      <ul className="mt-auto flex flex-wrap gap-1.5 pt-6">
+        {category.skills.map((skill) => (
+          <li className="tag" key={skill}>
+            {skill}
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
-/* Painéis com mais skills ganham mais largura na trilha horizontal */
-const panelWidth = (category: Category) =>
-  category.skills.length > 12
-    ? 'w-[clamp(320px,40vw,640px)]'
-    : 'w-[clamp(300px,30vw,480px)]'
-
-/* ---- Fallback estático (prefers-reduced-motion): grade aberta ---- */
+/* Fallback (prefers-reduced-motion): grade aberta, sem cilindro */
 function SkillsGrid() {
-  const head = useReveal<HTMLDivElement>()
-  const grid = useReveal<HTMLDivElement>()
-  const intro = useReveal<HTMLParagraphElement>()
-
   return (
-    <section className="relative py-[clamp(96px,14vh,160px)]" id="skills">
+    <section className="relative py-[clamp(96px,16vh,180px)]" id="skills">
       <div className="wrap">
-        <div
-          className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
-          ref={head}
-        >
-          <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{skills.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
-        </div>
-
-        <p
-          className="reveal mb-[clamp(40px,6vh,64px)] max-w-[680px] text-[clamp(16px,1.8vw,20px)] leading-[1.55] text-muted"
-          ref={intro}
-        >
-          {skills.description}
-        </p>
-
-        <div className="reveal-stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-x-10 gap-y-12" ref={grid}>
+        <SectionHead index="02" label="Stack" title={skills.title} intro={skills.description} />
+        <div className="grid gap-px border border-line bg-line md:grid-cols-2 lg:grid-cols-3">
           {skills.categories.map((category, i) => (
-            <SkillPanel
-              category={category}
-              index={i}
-              key={category.title}
-              className="border-t border-line pt-7"
-            />
+            <div className="flex min-h-[340px] flex-col bg-bg p-8" key={category.title}>
+              <FaceBody category={category} index={i} />
+            </div>
           ))}
         </div>
       </div>
@@ -89,88 +48,71 @@ function SkillsGrid() {
   )
 }
 
-/* ---- Experiência horizontal: o scroll vertical empurra o conteúdo para o lado ---- */
-function SkillsHorizontal() {
-  const { sectionRef, trackRef } = useHorizontalScroll<HTMLElement, HTMLDivElement>({
-    tilt3d: true,
-  })
-  const total = skills.categories.length
+function SkillsCylinder() {
+  const [active, setActive] = useState(0)
+  const { track, stage, ring } = useCylinder(COUNT, setActive)
 
   return (
-    <section className="relative" id="skills" ref={sectionRef}>
-      <div className="sticky top-0 flex h-screen flex-col justify-center overflow-hidden">
-        {/* Rótulo fixo do topo, permanece enquanto os painéis deslizam */}
-        <div className="wrap pointer-events-none absolute inset-x-0 top-[max(88px,12vh)] flex items-baseline justify-between">
-          <span className="font-mono text-[12px] uppercase tracking-[0.22em] text-muted">
-            Habilidades
-          </span>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
-        </div>
+    <section className="relative pt-[clamp(96px,16vh,180px)]" id="skills">
+      <div className="wrap">
+        <SectionHead index="02" label="Stack" title={skills.title} intro={skills.description} className="!mb-0" />
+      </div>
 
-        {/* Trilha horizontal — translada via JS conforme o scroll */}
-        <div
-          className="h-scroll-track flex items-center gap-[clamp(40px,5vw,96px)] px-[clamp(40px,4.5vw,88px)] [@media(prefers-reduced-motion:no-preference)]:will-change-transform"
-          ref={trackRef}
-        >
-          {/* Painel de introdução */}
-          <div className="flex h-[clamp(360px,62vh,560px)] w-[clamp(300px,46vw,620px)] shrink-0 flex-col justify-center pr-4">
-            <h2 className="display-type text-[clamp(40px,5.4vw,80px)]">{skills.title}</h2>
-            <p className="mt-6 max-w-[460px] text-[clamp(16px,1.8vw,20px)] leading-[1.55] text-muted">
-              {skills.description}
-            </p>
-            <div className="mt-10 flex items-center gap-3 font-mono text-[12px] uppercase tracking-[0.18em] text-muted">
-              <span className="animate-nudge-x text-accent">→</span>
-              Role para o lado
-              <span className="text-ink/40">·</span>
-              <span>{total} categorias</span>
+      {/* A altura da trilha define quanto scroll gira o cilindro inteiro */}
+      <div ref={track} className="relative" style={{ height: `${COUNT * 70 + 40}svh` }}>
+        <div className="sticky top-0 flex h-svh items-center overflow-hidden">
+          <div className="wrap grid items-center gap-8 lg:grid-cols-[minmax(220px,0.32fr)_minmax(0,1fr)]">
+            <ol className="flex flex-col gap-1 max-lg:hidden" aria-label="Categorias">
+              {skills.categories.map((category, i) => (
+                <li
+                  key={category.title}
+                  className={`flex items-baseline gap-4 py-1.5 font-mono text-[12px] uppercase tracking-[0.14em] transition-colors duration-500 ${
+                    i === active ? 'text-ink' : 'text-faint'
+                  }`}
+                >
+                  <span
+                    className={`h-px bg-ink transition-[width] duration-500 ease-out-expo ${i === active ? 'w-10' : 'w-3'}`}
+                  />
+                  {category.title}
+                </li>
+              ))}
+              <li className="mt-8 font-mono text-[11px] uppercase tracking-[0.18em] text-muted">
+                Role ou arraste ←→
+              </li>
+            </ol>
+
+            <div
+              ref={stage}
+              className="relative h-[min(560px,70svh)] cursor-grab touch-pan-y select-none [perspective:1600px] [&.is-dragging]:cursor-grabbing max-[640px]:[perspective:900px]"
+            >
+              <div ref={ring} className="absolute inset-0 [transform-style:preserve-3d]">
+                {skills.categories.map((category, i) => (
+                  <article
+                    key={category.title}
+                    aria-roledescription="slide"
+                    aria-label={`${i + 1} de ${COUNT}: ${category.title}`}
+                    className="absolute left-1/2 top-1/2 flex h-[min(480px,62svh)] w-[clamp(270px,34vw,470px)] flex-col border border-line-strong bg-bg p-[clamp(20px,2.2vw,32px)] text-ink transition-[background-color,color,border-color] duration-500 [backface-visibility:hidden] cyl-face data-[active]:border-transparent"
+                  >
+                    <FaceBody category={category} index={i} />
+                  </article>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Painéis de categoria — largura proporcional ao conteúdo */}
-          {skills.categories.map((category, i) => (
-            <SkillPanel
-              category={category}
-              index={i}
-              key={category.title}
-              tilt
-              className={`h-[clamp(360px,62vh,560px)] shrink-0 [backface-visibility:hidden] ${panelWidth(category)}`}
-            />
-          ))}
-        </div>
-
-        {/* Barra de progresso horizontal */}
-        <div className="wrap absolute inset-x-0 bottom-[max(40px,7vh)]">
-          <div className="h-px w-full overflow-hidden bg-line">
-            <span
-              className="block h-full origin-left bg-accent"
-              style={{ transform: 'scaleX(var(--hp,0))' }}
-            />
-          </div>
+          <span
+            aria-hidden="true"
+            className="absolute bottom-[clamp(16px,4vh,40px)] left-1/2 -translate-x-1/2 font-mono text-[11px] uppercase tracking-[0.2em] text-muted lg:hidden"
+          >
+            {String(active + 1).padStart(2, '0')} / {String(COUNT).padStart(2, '0')} · arraste
+          </span>
         </div>
       </div>
     </section>
   )
 }
 
-/* O sequestro de scroll só faz sentido com mouse ou trackpad. Antes a decisão
-   era só por largura, então um iPad de 820px em retrato recebia a versão
-   horizontal: o dedo desliza na vertical e o conteúdo anda para o lado, sem
-   affordance nenhuma. `pointer: coarse` cobre tablets grandes e notebooks com
-   tela sensível ao toque, que a largura sozinha não distingue. */
-const GRID_QUERY = '(max-width: 760px), (pointer: coarse)'
-
 export default function Skills() {
   const reduced = useReducedMotion()
-  const [useGrid, setUseGrid] = useState(false)
-
-  useEffect(() => {
-    const media = window.matchMedia(GRID_QUERY)
-    const sync = () => setUseGrid(media.matches)
-
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-
-  return reduced || useGrid ? <SkillsGrid /> : <SkillsHorizontal />
+  return reduced ? <SkillsGrid /> : <SkillsCylinder />
 }

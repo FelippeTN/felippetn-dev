@@ -1,6 +1,7 @@
 import { useReveal } from '../hooks/useReveal'
 import { useScrollProgress } from '../hooks/useScrollProgress'
 import { tccMeta, tccNumeros } from '../content/tccContent'
+import SectionHead from './SectionHead'
 
 /* Chamada compacta na home. O trabalho inteiro mora em /tcc/ — aqui fica só
    o suficiente para alguém decidir se quer entrar: o que é, o tamanho do
@@ -8,28 +9,17 @@ import { tccMeta, tccNumeros } from '../content/tccContent'
 
 export default function Tcc() {
   const section = useScrollProgress<HTMLElement>()
-  const head = useReveal<HTMLDivElement>()
   const card = useReveal<HTMLAnchorElement>()
 
   return (
-    <section className="relative overflow-hidden py-[clamp(72px,10vh,120px)]" id="tcc" ref={section}>
+    <section className="relative overflow-hidden pb-[clamp(96px,16vh,180px)]" id="tcc" ref={section}>
       <div className="wrap">
-        <div
-          className="reveal-head mb-[clamp(32px,5vh,52px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
-          ref={head}
-        >
-          <h2 className="display-type -ml-[0.03em] text-[clamp(26px,5vw,64px)]">
-            {tccMeta.titulo}
-          </h2>
-          <span className="shrink-0 whitespace-nowrap font-mono text-[13px] tracking-[0.2em] text-accent">
-            {tccMeta.contador}
-          </span>
-        </div>
+        <SectionHead index="06" label="Pesquisa" title={tccMeta.titulo} />
 
         <a
           ref={card}
           href="/tcc/"
-          className="reveal group block border border-line bg-bg-soft p-[clamp(20px,3vw,40px)] transition-colors duration-[400ms] ease-out-expo hover:border-line-strong focus-visible:border-line-strong"
+          className="reveal group block border border-line-strong bg-bg-soft p-[clamp(20px,3vw,40px)] transition-colors duration-[400ms] ease-out-expo hover:border-line-strong focus-visible:border-line-strong"
         >
           <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-[clamp(24px,4vw,56px)] max-[900px]:grid-cols-1">
             <div>
