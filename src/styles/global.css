@@ -182,10 +182,10 @@
 
 /* ============ Cena de fundo (SpaceCanvas) ============
 
-   O canvas WebGL entra com fade quando o primeiro frame fica pronto
-   (.is-live); antes disso o fundo é só a cor da página. Sem WebGL
-   (.is-fallback) entra um esboço em gradientes, e a camada --dim escurece o
-   fundo conforme o scroll. */
+   A foto em CSS é o primeiro paint e o fallback. O canvas WebGL entra por
+   cima com fade quando o primeiro frame fica pronto (.is-live). Sem WebGL,
+   a camada --dim escurece a foto conforme o scroll, para o texto continuar
+   legível sobre o disco claro. */
 
 .space-bg {
   position: fixed;
@@ -193,25 +193,28 @@
   z-index: -1;
   pointer-events: none;
   background-color: var(--color-bg);
-  --bh-x: 69%;
-  --bh-y: 58%;
+  /* Primeiro quadro do shader da cena, visto de longe,
+     pré-renderizado (scripts/poster.mjs): o canvas entra por cima sem a imagem pular. */
+  background-image: image-set(
+    url('/img/buraco-negro-longe-1280.avif') type('image/avif'),
+    url('/img/buraco-negro-longe-1280.webp') type('image/webp'),
+    url('/img/buraco-negro-longe-1280.jpg') type('image/jpeg')
+  );
+  background-size: cover;
+  background-position: center;
 }
 
-/* Fallback sem WebGL: um esboço do buraco negro só com gradientes (sombra,
-   anel e disco), sem baixar nada. */
-.space-bg.is-fallback {
-  background-image:
-    radial-gradient(circle at var(--bh-x) var(--bh-y), #000 0 5.2vmin, transparent 5.6vmin),
-    radial-gradient(circle at var(--bh-x) var(--bh-y), rgba(255, 214, 160, 0.55) 5.4vmin, transparent 6.4vmin),
-    radial-gradient(ellipse 34vmin 7vmin at var(--bh-x) calc(var(--bh-y) + 0.6vmin), rgba(255, 170, 90, 0.55), rgba(160, 70, 25, 0.25) 55%, transparent 75%),
-    radial-gradient(circle at var(--bh-x) var(--bh-y), rgba(255, 140, 60, 0.16), transparent 45vmin);
-}
-
-/* Em tela estreita o buraco negro fica centralizado, mais abaixo */
+/* Em pé o buraco negro fica centralizado no terço superior: outro pôster */
 @media (max-aspect-ratio: 3/4) {
   .space-bg {
-    --bh-x: 50%;
-    --bh-y: 68%;
+    background-image: image-set(
+      url('/img/buraco-negro-longe-retrato-780.avif') type('image/avif'),
+      url('/img/buraco-negro-longe-retrato-780.webp') type('image/webp'),
+      url('/img/buraco-negro-longe-retrato-780.jpg') type('image/jpeg')
+    );
+  }
+  .space-bg__scrim {
+    display: none;
   }
 }
 
@@ -219,7 +222,15 @@
   position: absolute;
   inset: 0;
   background: var(--color-bg);
-  opacity: calc(min(var(--space-p, 0) * 20, 1) * 0.62);
+  opacity: calc(clamp(0, (var(--hero-p, 0) - 0.9) * 2, 1) * 0.62);
+}
+
+/* Base escura sob o texto do hero. Só no pôster: com a cena no ar o shader faz
+   o mesmo, por baixo das partículas. */
+.space-bg__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(5, 4, 3, 0.72) 0%, rgba(5, 4, 3, 0.35) 40%, transparent 65%);
 }
 
 .space-bg__canvas {
@@ -234,6 +245,66 @@
 
 .space-bg.is-live .space-bg__canvas {
   opacity: 1;
+}
+
+/* ============ Desintegração do hero ============
+
+   --dis (0..1) vem do motor da cena, no ritmo dela. A máscara apaga as letras
+   da direita para a esquerda na mesma frente em que as partículas nascem
+   (ver releaseAt em scene/particles.ts: as duas contas têm que bater).
+
+   O mesmo vale para todo bloco de conteúdo que sai pelo topo (.dusting). Com
+   foco de teclado ele fica visível, mesmo na faixa de saída. */
+
+/* A máscara mede pela caixa: ela precisa acabar onde o texto acaba */
+:is(h2, h3, h4)[data-dust] {
+  width: fit-content;
+}
+
+.is-dissolving .hero-title,
+.dusting:not(img, :focus-visible, :focus-visible *) {
+  --front: calc(106% - var(--dis) / 0.5 * 112%);
+  mask-image: linear-gradient(90deg, #000 calc(var(--front) - 5%), transparent var(--front));
+}
+
+/* A foto é desenhada pela cena; o <img> fica para leitor de tela e fallback */
+img.dusting {
+  opacity: 0;
+}
+
+/* ============ Lista em órbita (Sobre) ============ */
+
+.orbit-row {
+  width: min(100%, 720px);
+  padding-block: clamp(36px, 7vh, 72px);
+}
+
+.space-bg.is-live ~ main .orbit-row > p {
+  opacity: calc(0.6 + 0.4 * var(--lit, 1));
+}
+.space-bg.is-live ~ main .orbit-row > h3 {
+  color: color-mix(in oklab, var(--color-ink) calc(var(--lit, 1) * 100%), var(--color-muted-deep));
+}
+
+/* Mesma condição de updateOrbit: o texto encosta no anel pela direita */
+@media (min-width: 1000px) and (min-aspect-ratio: 6/5) and (prefers-reduced-motion: no-preference) {
+  .space-bg.is-live ~ main .orbit-row {
+    width: min(54vw, 1000px);
+    padding-block: 11vh;
+    text-align: right;
+  }
+  .space-bg.is-live ~ main .orbit-row > * {
+    margin-left: auto;
+  }
+}
+
+/* O teclado traz de volta o que o scroll apagou. Por filter, e não opacity: a
+   animação de entrada (rise) segura a opacidade, e cancelá-la a reiniciaria. */
+.is-dissolving .hero-fade:not(:focus-within) {
+  filter: opacity(clamp(0, 1 - (var(--dis) - 0.25) * 4, 1));
+}
+.is-gone .hero-fade:not(:focus-within) {
+  pointer-events: none;
 }
 
 /* ============ Utilities customizadas (primitivas repetidas) ============ */
@@ -295,6 +366,19 @@
 @utility h-scroll-track {
   backface-visibility: hidden;
   transform: translateZ(0);
+}
+
+/* Linha de lista que acende pelo lado do disco */
+@utility row-glow {
+  background: linear-gradient(270deg, var(--color-accent-soft), transparent 70%) no-repeat right / 0% 100%;
+  transition:
+    background-size 0.6s var(--ease-out-expo),
+    padding 0.45s var(--ease-out-expo);
+
+  &:hover,
+  &:focus-visible {
+    background-size: 100% 100%;
+  }
 }
 
 /* Pill de tecnologia */
@@ -371,15 +455,10 @@
   transform: translateY(12px) scale(0.994);
 }
 
-/* ---- Cabeçalho de seção: o contador chega logo atrás do título ---- */
+/* ---- Cabeçalho de seção ---- */
 
 .reveal-head > * {
-  transition:
-    opacity 0.55s var(--ease-out-expo),
-    transform 0.55s var(--ease-out-expo);
-}
-.reveal-head > span {
-  transition-delay: 0.08s;
+  transition: opacity 0.55s var(--ease-out-expo);
 }
 .reveal-head.reveal-armed:not(.in) > * {
   opacity: 0;
@@ -527,12 +606,5 @@
   .tag {
     font-size: 10px;
     padding: 4px 9px;
-  }
-
-  .reveal,
-  .reveal-left,
-  .reveal-right,
-  .reveal-zoom {
-    transform: translateY(10px);
   }
 }

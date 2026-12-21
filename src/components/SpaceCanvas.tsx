@@ -3,14 +3,34 @@ import { subscribeToScroll } from '../lib/scrollScheduler'
 import type { Engine } from '../scene/engine'
 
 /**
- * Fundo fixo da home: buraco negro -> zoom no planeta -> chegada ao oceano.
+ * Todo bloco de conteúdo fora do hero, um por um: cada parágrafo, título, item
+ * de lista, foto e botão se desfaz sozinho ao sair da tela. [data-dust] marca o
+ * que o seletor não alcança ou agrupa vários blocos em um.
+ */
+function dustBlocks() {
+  const blocks: HTMLElement[] = []
+  const found = document.querySelectorAll<HTMLElement>(
+    'main > :not(#top) :is([data-dust], h2, h3, h4, p, img, dl > div, li:not([data-orbit]), a)',
+  )
+  for (const el of found) {
+    // Contêiner de outros blocos não conta; filho de bloco já escolhido também não
+    if (!el.hasAttribute('data-dust') && el.querySelector('[data-dust], h3, p, img, dl')) continue
+    if (blocks.some((block) => block.contains(el))) continue
+    blocks.push(el)
+  }
+  return blocks
+}
+
+/**
+ * Fundo fixo da home: buraco negro -> desintegração do hero -> zoom no planeta
+ * -> chegada ao oceano.
  *
- * Até o primeiro quadro WebGL o fundo é só a cor da página, e o canvas entra
- * com fade. O esboço em CSS do buraco negro só aparece como fallback (sem
+ * O pôster em CSS aparece no primeiro paint e continua como fallback (sem
  * WebGL, contexto perdido, erro de carga). O three.js só é baixado depois
  * do `load`, em tempo ocioso, então não disputa banda nem CPU com o LCP.
  *
- * Progresso: 0 no topo, 1 quando a seção #contato ocupa a tela.
+ * Dois progressos: o da página (0 no topo, 1 quando #contato ocupa a tela) e
+ * o do hero (0 no topo, 1 quando ele se solta, seguindo adiante depois disso).
  */
 export default function SpaceCanvas() {
   const wrap = useRef<HTMLDivElement>(null)
@@ -19,11 +39,14 @@ export default function SpaceCanvas() {
   useEffect(() => {
     const root = wrap.current
     const el = canvas.current
-    if (!root || !el) return
+    const hero = document.getElementById('top')
+    const title = hero?.querySelector<HTMLElement>('.hero-title')
+    if (!root || !el || !hero || !title) return
 
     let engine: Engine | null = null
     let cancelled = false
     let progress = 0
+    let heroProgress = 0
     const contact = document.getElementById('contato')
 
     const unsubscribe = subscribeToScroll({
@@ -32,13 +55,23 @@ export default function SpaceCanvas() {
         const end = contact
           ? contact.getBoundingClientRect().top + window.scrollY - vh * 0.08
           : document.documentElement.scrollHeight - vh
+        // Sem hero preso (movimento reduzido) o trecho seria zero, e o conteúdo
+        // já está sobre o disco com meia tela de scroll
+        const heroRange = Math.max(hero.offsetHeight - vh, vh * 0.5)
+        heroProgress = window.scrollY / heroRange
         progress = Math.min(Math.max(window.scrollY / Math.max(end, 1), 0), 1)
       },
       write() {
-        engine?.setProgress(progress)
-        root.style.setProperty('--space-p', progress.toFixed(4))
+        engine?.setProgress(progress, heroProgress)
+        root.style.setProperty('--hero-p', Math.min(heroProgress, 2).toFixed(3))
       },
     })
+
+    const disintegrate = (amount: number) => {
+      hero.style.setProperty('--dis', amount.toFixed(4))
+      hero.classList.toggle('is-dissolving', amount > 0)
+      hero.classList.toggle('is-gone', amount > 0.6)
+    }
 
     const start = () => {
       import('../scene/engine')
@@ -47,21 +80,22 @@ export default function SpaceCanvas() {
           engine = createEngine(el, {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             coarse: window.matchMedia('(pointer: coarse)').matches,
+            title,
+            dust: dustBlocks(),
+            orbit: [...document.querySelectorAll<HTMLElement>('[data-orbit]')],
+            onDisintegrate: disintegrate,
             onReady: () => root.classList.add('is-live'),
             onFail: () => {
               root.classList.remove('is-live')
-              root.classList.add('is-fallback')
+              disintegrate(0)
               engine?.dispose()
               engine = null
               el.remove()
             },
           })
-          engine.setProgress(progress)
+          engine.setProgress(progress, heroProgress)
         })
-        .catch(() => {
-          root.classList.add('is-fallback')
-          el.remove()
-        })
+        .catch(() => el.remove())
     }
 
     const idle = (cb: () => void) => {
@@ -83,6 +117,7 @@ export default function SpaceCanvas() {
 
   return (
     <div ref={wrap} className="space-bg" aria-hidden="true">
+      <span className="space-bg__scrim" />
       <span className="space-bg__dim" />
       <canvas ref={canvas} className="space-bg__canvas" />
     </div>

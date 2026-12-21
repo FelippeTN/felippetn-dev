@@ -11,9 +11,7 @@ import { subscribeToScroll } from '../lib/scrollScheduler'
  * a cada frame.
  *
  * Cada escrita de custom property invalida o estilo da subárvore, então a
- * lista abaixo é só o que algum seletor realmente consome. `--scroll-exit` e
- * `--scroll-shift-lg` foram removidos: nenhum componente os lia, e mesmo assim
- * custavam 16 escritas por frame.
+ * lista abaixo é só o que algum seletor realmente consome.
  */
 export function useScrollProgress<T extends HTMLElement = HTMLElement>() {
   const ref = useRef<T>(null)
@@ -31,6 +29,7 @@ export function useScrollProgress<T extends HTMLElement = HTMLElement>() {
 
     // Medidos na fase de leitura, aplicados na de escrita.
     let progress = 0
+    let written = -1
     let reveal = 0
     let center = 0
 
@@ -43,12 +42,13 @@ export function useScrollProgress<T extends HTMLElement = HTMLElement>() {
         center = progress - 0.5
       },
       write() {
+        // Fora da tela o progresso fica parado em 0 ou 1: nada a invalidar
+        if (progress === written) return
+        written = progress
         el.style.setProperty('--scroll-progress', progress.toFixed(4))
         el.style.setProperty('--scroll-reveal', reveal.toFixed(4))
         el.style.setProperty('--scroll-opacity', (0.82 + reveal * 0.18).toFixed(4))
         el.style.setProperty('--scroll-shift-sm', `${(center * 80).toFixed(2)}px`)
-        el.style.setProperty('--scroll-shift-md', `${(center * 140).toFixed(2)}px`)
-        el.style.setProperty('--scroll-shift-md-neg', `${(center * -140).toFixed(2)}px`)
       },
     })
   }, [])

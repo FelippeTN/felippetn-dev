@@ -26,31 +26,20 @@ const ArrowIcon = (
 
 /* Labels verticais nas bordas laterais do hero */
 const sideLabelClass =
-  'absolute bottom-8 z-30 flex animate-rise flex-col items-center gap-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted [writing-mode:vertical-rl] [animation-delay:1.4s] max-[980px]:hidden'
+  'hero-fade absolute bottom-8 z-30 flex animate-rise flex-col items-center gap-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted [writing-mode:vertical-rl] [animation-delay:1.4s] max-[980px]:hidden'
 
 export default function Hero() {
   const cta = useMagnetic<HTMLAnchorElement>(0.4)
 
   return (
-    <section className="relative isolate flex min-h-svh items-center overflow-hidden max-[640px]:items-start max-[640px]:pt-[clamp(112px,17svh,160px)]" id="top">
-      {/* Base escura à esquerda: o texto fica sobre o espaço, o disco claro
-          fica à direita. No celular o texto fica em cima e o buraco negro embaixo,
-          então a base escurece só a metade de cima. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(5,4,3,0.72)_0%,rgba(5,4,3,0.35)_45%,transparent_70%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)] max-[860px]:bg-[linear-gradient(180deg,rgba(5,4,3,0.55)_0%,rgba(5,4,3,0.35)_45%,transparent_58%),linear-gradient(0deg,var(--color-bg)_0%,transparent_28%)]"
-      />
-
-      <span
-        className="absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-[58%] animate-watermark-in select-none whitespace-nowrap text-[clamp(120px,21vw,400px)] font-extrabold tracking-[0.01em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.07)] [font-stretch:120%] max-[640px]:top-1/2 max-[640px]:-translate-y-[64%] max-[640px]:text-[20vw] max-[640px]:opacity-45"
-        aria-hidden="true"
-      >
-      </span>
-
+    // Mais alto que a tela: o palco fica preso enquanto o título e o disco se
+    // desfazem (SpaceCanvas). Com movimento reduzido não há o que prender.
+    <section className="relative isolate h-[230svh] motion-reduce:h-auto" id="top">
+      <div className="sticky top-0 flex h-svh min-h-[560px] items-center overflow-hidden max-[640px]:items-end">
       <div className="relative z-20 w-full px-[clamp(20px,3vw,56px)] min-[981px]:pl-[clamp(88px,8vw,140px)]">
-        <div className="relative">
+        <div className="relative max-[640px]:pb-16">
           {/* Teste: o cargo é o protagonista e o nome vira a linha de cima. */}
-          <p className="mb-[clamp(24px,4vh,48px)] flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
+          <p className="hero-fade mb-[clamp(24px,4vh,48px)] flex animate-rise items-center gap-4 font-display text-[clamp(14px,1.6vw,24px)] font-light uppercase tracking-[0.32em] text-ink/85 [animation-delay:0.4s] before:h-px before:w-12 before:shrink-0 before:bg-accent before:content-[''] max-[640px]:mb-4 max-[640px]:tracking-[0.2em] max-[640px]:before:w-8">
             <span>
               Felippe Toscano <span className="text-accent">Nalim</span>
             </span>
@@ -62,7 +51,7 @@ export default function Hero() {
               overflow-hidden da animação cortaria o excesso).
               "de" vira uma palavra pequena antes de "Software": duas linhas
               em vez de três, e o peso fica no que importa. */}
-          <h1 className="display-type -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_28px_rgba(5,4,3,0.75),0_2px_8px_rgba(5,4,3,0.6)] text-[clamp(40px,7.2vw,150px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
+          <h1 className="hero-title display-type w-fit -ml-[0.045em] whitespace-nowrap [text-shadow:0_0_16px_rgba(5,4,3,0.7),0_1px_5px_rgba(5,4,3,0.6)] text-[clamp(40px,7.2vw,150px)] max-[640px]:text-[clamp(26px,9.1vw,58px)]">
             <span className="block overflow-hidden">
               <span className="block animate-line-up [animation-delay:0.5s]">Engenheiro</span>
             </span>
@@ -74,7 +63,7 @@ export default function Hero() {
             </span>
           </h1>
 
-          <div className="mt-[clamp(40px,7vh,80px)] flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
+          <div className="hero-fade mt-[clamp(40px,7vh,80px)] flex animate-rise flex-wrap items-center gap-7 [animation-delay:1.1s] max-[640px]:mt-8 max-[640px]:gap-4">
             <a
               ref={cta}
               href="#projetos"
@@ -126,6 +115,7 @@ export default function Hero() {
       >
         Role
       </span>
+      </div>
     </section>
   )
 }

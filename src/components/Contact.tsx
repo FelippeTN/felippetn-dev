@@ -36,17 +36,17 @@ export default function Contact() {
           só o miolo, onde está o texto, e deixa a onda e o céu nas bordas. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_55%_at_50%_50%,rgba(5,4,3,0.62),rgba(5,4,3,0.28)_70%,transparent)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_55%_at_50%_50%,rgba(5,4,3,0.5),rgba(5,4,3,0.2)_70%,transparent)]"
       />
 
       <div className="wrap reveal reveal-zoom relative" ref={content}>
-        <span className="label-mono mb-6 block text-accent">/ 07 — Contato</span>
         <h2 className="display-type mb-8 text-[clamp(30px,9vw,140px)]">
-          <span className="inline-block will-change-transform" ref={lineA}>
+          <span data-dust className="inline-block will-change-transform" ref={lineA}>
             Vamos
           </span>
           <br />
           <span
+            data-dust
             className="inline-block text-transparent will-change-transform [-webkit-text-stroke:1.5px_var(--color-ink)]"
             ref={lineB}
           >

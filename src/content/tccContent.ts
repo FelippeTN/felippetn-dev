@@ -64,7 +64,6 @@ export const tccModelos = {
 
 export const tccMeta = {
   titulo: 'TCC',
-  contador: '/ 06',
   programa: 'MBA USP/Esalq — Engenharia de Software',
   status: 'Em andamento · coleta concluída, redação em curso',
   tituloProvisorio:

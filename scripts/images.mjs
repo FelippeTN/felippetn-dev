@@ -57,6 +57,20 @@ const SOURCES = [
     widths: [320, 440, 640],
     alpha: false,
   },
+  {
+    // Pôsteres CSS do fundo: o primeiro quadro da cena, deitado e em pé.
+    // Os masters saem de scripts/poster.mjs.
+    name: 'buraco-negro-longe',
+    from: 'src/assets/buraco-negro-longe.jpg',
+    widths: [1280],
+    alpha: false,
+  },
+  {
+    name: 'buraco-negro-longe-retrato',
+    from: 'src/assets/buraco-negro-longe-retrato.jpg',
+    widths: [780],
+    alpha: false,
+  },
 ]
 
 const isStale = (target, master) =>

@@ -13,11 +13,6 @@ const LINKS: Link[] = [
   { id: 'contato', label: 'Contato' },
 ]
 
-/* Trilha sonora do site. Coloque o arquivo em public/audio/ e aponte aqui
-   (ex.: '/audio/trilha.mp3'). Use só faixas com licença para uso em site.
-   Vazio: o botão de som some e nada é baixado. */
-const AUDIO_SRC = ''
-
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [active, setActive] = useState('')
@@ -34,7 +29,7 @@ export default function Navbar() {
   // próximas visitas (localStorage).
   useEffect(() => {
     const audio = audioRef.current
-    if (!audio || !AUDIO_SRC) return
+    if (!audio) return
     let off = false
     try {
       off = localStorage.getItem('som') === 'off'
@@ -122,13 +117,15 @@ export default function Navbar() {
     }
   }, [menuOpen])
 
+  // Sem backdrop-blur: desfocar um canvas que muda a cada quadro dobrava o
+  // tempo de quadro da rolagem.
   return (
     <>
       <header
-        className={`fixed left-1/2 z-[100] flex -translate-x-1/2 items-center overflow-hidden border transition-[top,width,height,border-radius,background-color,border-color,box-shadow,backdrop-filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed left-1/2 z-[100] flex -translate-x-1/2 items-center overflow-hidden border transition-[top,width,height,border-radius,background-color,border-color,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           scrolled || menuOpen
-            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/80 shadow-[0_24px_80px_rgba(0,0,0,0.38)] backdrop-blur-[18px]'
-            : 'top-[env(safe-area-inset-top)] h-[76px] w-full rounded-none border-transparent bg-transparent shadow-none backdrop-blur-0'
+            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/90 shadow-[0_24px_80px_rgba(0,0,0,0.38)]'
+            : 'top-[env(safe-area-inset-top)] h-[76px] w-full rounded-none border-transparent bg-transparent shadow-none'
         }`}
       >
         <span
@@ -207,15 +204,13 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-2">
-        {AUDIO_SRC ? (
-        <>
         <button
           ref={soundButtonRef}
           type="button"
           className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
           aria-pressed={playing}
-          aria-label="Trilha sonora"
-          title="Trilha sonora"
+          aria-label="Música ambiente"
+          title="Música ambiente"
           onClick={() => {
             const audio = audioRef.current
             if (!audio) return
@@ -247,17 +242,17 @@ export default function Navbar() {
             )}
           </svg>
         </button>
-        {/* preload="none": o arquivo só baixa quando o som começa a tocar. */}
+        {/* preload="none": os ~2,5 MB só baixam quando o som começa a tocar.
+            Música: "Cosmic Navigation", de Synth-thetic, CC0 (domínio público)
+            https://opengameart.org/content/cosmic-navigation */}
         <audio
           ref={audioRef}
-          src={AUDIO_SRC}
+          src="/audio/cosmic-navigation.mp3"
           loop
           preload="none"
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         />
-        </>
-        ) : null}
         <button
           ref={menuButtonRef}
           type="button"
@@ -279,7 +274,7 @@ export default function Navbar() {
       <nav
         id="mobile-nav"
         aria-label="Navegação mobile"
-        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-[18px] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
+        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
           menuOpen
             ? 'visible translate-y-0 opacity-100'
             : 'invisible pointer-events-none -translate-y-2 opacity-0'
