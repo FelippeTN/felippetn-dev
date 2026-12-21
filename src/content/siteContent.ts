@@ -414,6 +414,13 @@ export const pt = {
         tags: ['E-commerce', 'Catálogo Digital', 'Web App'],
       },
       {
+        title: 'Milan Wallet',
+        url: 'milanwallet.com.br',
+        description:
+          'Carteira de investimentos em um só lugar: ações, FIIs, renda fixa, cripto e exterior. Mostra a rentabilidade, compara a alocação atual com a meta e indica onde fazer o próximo aporte.',
+        tags: ['Finanças', 'Investimentos', 'Web App'],
+      },
+      {
         title: 'LogicAI Solutions',
         url: 'logicaisolutions.com.br',
         description:
@@ -839,6 +846,13 @@ export const en: SiteContent = {
         description:
           'A tool to create digital storefronts and catalogs in minutes, letting businesses showcase their products online and share them with customers hassle-free.',
         tags: ['E-commerce', 'Digital Catalog', 'Web App'],
+      },
+      {
+        title: 'Milan Wallet',
+        url: 'milanwallet.com.br',
+        description:
+          'Your investment portfolio in one place: stocks, REITs, fixed income, crypto and international assets. It shows returns, compares current allocation with your target and points to where to invest next.',
+        tags: ['Finance', 'Investments', 'Web App'],
       },
       {
         title: 'LogicAI Solutions',

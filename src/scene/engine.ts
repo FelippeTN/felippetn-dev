@@ -13,7 +13,7 @@ import {
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { blackHoleFragment, compositeFragment, fullscreenVertex } from './blackHoleShader'
 import { oceanFragment } from './oceanPlanetShader'
-import { createDust, createTitle, sampleTitle } from './particles'
+import { createDissolver, createDust, type Dissolver } from './particles'
 
 /**
  * Motor da cena de fundo.
@@ -21,8 +21,8 @@ import { createDust, createTitle, sampleTitle } from './particles'
  * Ordem de cada quadro:
  *   1. buraco negro + planeta e a poeira do disco, num alvo HDR;
  *   2. bloom e composição no canvas (tonemap, escurecimento);
- *   3. partículas do título, em resolução cheia;
- *   4. oceano, no próprio render target, por cima e com alpha.
+ *   3. oceano, no próprio render target, por cima e com alpha;
+ *   4. elementos da página em pó, em resolução cheia.
  *
  * As escalas da cena e do oceano caem sozinhas se os quadros atrasarem. Aba
  * oculta cancela o loop; com movimento reduzido ele só roda quando há scroll.
@@ -31,9 +31,13 @@ import { createDust, createTitle, sampleTitle } from './particles'
 export type EngineOptions = {
   reducedMotion: boolean
   coarse: boolean
+  /** Título do hero: o scroll comanda a desintegração */
   title: HTMLElement
-  stage: HTMLElement
-  /** 0..1: quanto do título já virou pó (suavizado, no ritmo da cena) */
+  /** Blocos de conteúdo que viram pó ao sair pelo topo */
+  dust: HTMLElement[]
+  /** Linhas que orbitam a sombra em tela larga */
+  orbit: HTMLElement[]
+  /** 0..1: quanto do hero já virou pó (suavizado, no ritmo da cena) */
   onDisintegrate: (amount: number) => void
   onReady: () => void
   onFail: () => void
@@ -52,6 +56,12 @@ const PLANET_R = 25 / 1440
 const RING = new Vector2(0.679, 0.143)
 const RING_R = 0.329
 const ZOOM_MAX = 70
+// Saída: o bloco começa a se desfazer quando o meio dele passa da primeira
+// altura e termina na segunda (frações da tela)
+const EXIT_START = 0.3
+const EXIT_END = 0.02
+// O retrato nunca fica inteiro: a borda segue se desfazendo
+const PHOTO_REST = 0.07
 
 const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1)
 const smooth = (a: number, b: number, v: number) => {
@@ -143,12 +153,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   })
 
   const dust = createDust(coarse ? 12000 : 40000, shared)
-  const title = createTitle()
+  const title = createDissolver(options.title, coarse ? 15000 : 60000)
+  // Movimento reduzido: os elementos ficam no DOM, sem passar por aqui
+  const dissolvers: Dissolver[] = reducedMotion
+    ? []
+    : options.dust.map((el) => createDissolver(el, el instanceof HTMLImageElement ? (coarse ? 12000 : 60000) : coarse ? 5000 : 14000))
   const view = new Vector2()
   const hole = new Vector2()
-  title.material.uniforms.uView.value = view
-  title.material.uniforms.uHole.value = hole
-  title.material.uniforms.uDpr.value = dpr
+  let holeR = 1
+  const pointer = new Vector2(-1e4, -1e4)
 
   const oceanRes = new Vector2()
   const ocean = new ShaderMaterial({
@@ -199,7 +212,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   let zoomStart = 0.7
   let ready = false
   let disposed = false
-  let sampled = false
 
   function resize() {
     const w = window.innerWidth
@@ -217,18 +229,88 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   }
 
   function onResize() {
-    // O título muda de tamanho junto: as amostras velhas não servem mais
-    sampled = false
+    title.invalidate()
+    for (const item of dissolvers) item.invalidate()
     resize()
   }
 
-  function sample() {
-    const result = sampleTitle(options.title, options.stage, coarse ? 15000 : 60000)
-    if (!result) return
-    title.geometry.dispose()
-    title.geometry = result.geometry
-    title.material.uniforms.uStep.value = result.step
-    sampled = true
+  function draw(item: Dissolver, amount: number, rect: DOMRect, time: number) {
+    if (!item.prepare()) return
+    const u = item.uniforms
+    u.uView.value.copy(view)
+    u.uOrigin.value.set(rect.left, rect.top)
+    // Mais adiante o zoom leva o buraco negro para longe: a poeira ainda vem
+    // daquele lado, mas de perto o bastante para se ver
+    u.uHole.value.set(
+      Math.min(Math.max(hole.x, -0.2 * view.x), 1.15 * view.x),
+      Math.min(Math.max(hole.y, -0.3 * view.y), 1.3 * view.y),
+    )
+    u.uHoleR.value = Math.min(holeR, 0.3 * view.y)
+    if (item.alive) u.uPointer.value.copy(pointer)
+    u.uDpr.value = dpr
+    // A frente irregular da foto já nasce adiantada: sem recuo ela pularia
+    u.uDis.value = item.photo && !item.alive ? amount * 1.1 - 0.1 : amount
+    u.uTime.value = time
+    if (item.photo) renderer.render(item.photo, camera)
+    if (amount > 0) renderer.render(item.grains, camera)
+  }
+
+  /** Quanto do bloco já saiu, 0..1: pelo topo, ou pela esquerda na trilha horizontal. */
+  function exitOf(item: Dissolver, rect: DOMRect) {
+    const middle = (rect.top + rect.height / 2) / view.y
+    // Foto é alta: sai mais cedo, antes de o topo dela sumir sob a navbar
+    const start = EXIT_START + (item.photo ? (0.35 * rect.height) / view.y : 0)
+    const up = (start - middle) / (start - EXIT_END)
+    const left = item.sideways ? -rect.left / Math.max(rect.width * 0.8, view.x * 0.12) : 0
+    return clamp01(Math.max(up, left))
+  }
+
+  /** Desfaz o que sai da tela, no ritmo do scroll; rolar para trás remonta. */
+  function updateDust(rects: DOMRect[], dt: number, time: number) {
+    // Amostrar custa caro: no máximo ~4ms por quadro, o resto fica para o próximo
+    const deadline = performance.now() + 4
+    dissolvers.forEach((item, i) => {
+      const rect = rects[i]
+      if (!rect.width) return
+      const rest = item.alive ? PHOTO_REST : 0
+      const goal = Math.max(rest, exitOf(item, rect))
+      const onScreen = rect.top < view.y && rect.bottom > -0.2 * view.y && rect.left < view.x
+
+      if (!item.ready()) {
+        const near = rect.top < view.y * 2 && rect.bottom > -view.y
+        if (!near || performance.now() > deadline || !item.prepare()) return
+      } else if (rect.top > view.y * 4 || rect.bottom < -view.y * 3) item.release()
+
+      const before = item.amount
+      item.amount = onScreen && before >= 0 ? before + (goal - before) * (1 - Math.exp(-12 * dt)) : goal
+      if (Math.abs(goal - item.amount) < 5e-4) item.amount = goal
+
+      if (item.amount !== before) {
+        item.el.style.setProperty('--dis', item.amount.toFixed(4))
+        item.el.classList.toggle('dusting', item.amount > 0)
+      }
+      if (onScreen && item.amount > 0 && item.amount < 1) draw(item, item.amount, rect, time)
+    })
+  }
+
+  /** Cada linha contorna a sombra: a do meio da tela fica mais afastada e acesa. */
+  function updateOrbit(rects: DOMRect[], left: number) {
+    const wide = view.x >= 1000 && view.x / view.y > 1.2
+    options.orbit.forEach((row, i) => {
+      const rect = rects[i]
+      if (rect.bottom < -200 || rect.top > view.y + 200) return
+      const middle = rect.top + rect.height / 2
+      const lit = 1 - smooth(0.1, 0.36, Math.abs(middle / view.y - 0.5))
+      row.style.setProperty('--lit', lit.toFixed(3))
+      if (!wide) {
+        row.style.transform = ''
+        return
+      }
+      const d = Math.min(Math.abs(middle - hole.y) / (view.y * 0.72), 1)
+      const reach = (holeR + view.x * 0.045) * (0.25 + 0.75 * Math.sqrt(1 - d * d))
+      const right = Math.min(Math.max(hole.x - reach, rect.width + 40), view.x - 40)
+      row.style.transform = `translate3d(${(right - rect.width - left).toFixed(1)}px, 0, 0)`
+    })
   }
 
   // ---- Estado ----
@@ -250,7 +332,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   let lastFrameAt = 0
   let lastTick = 0
 
-  function render(time: number) {
+  function render(time: number, dt: number) {
     const aspect = view.x / view.y
     // 0 em tela larga, 1 em celular em pé
     const portrait = 1 - smooth(0.75, 1.3, aspect)
@@ -263,9 +345,9 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     const oceanAlpha = smooth(0.5, 1, dive)
 
     const dis = reducedMotion ? 0 : clamp01(h)
-    // Claro no hero, escuro sob o conteúdo, claro de novo no fim. Com movimento
-    // reduzido o disco não se desfaz, então escurece mais
-    const dim = Math.min(1 - (reducedMotion ? 0.78 : 0.55) * smooth(0.92, 1.3, h) + 0.45 * smooth(0.88, 1, p), 1)
+    // Sem o disco sobra pouca luz: só escurece de fato quando o planeta cresce
+    // atrás do conteúdo. Com movimento reduzido o disco fica, então apaga mais
+    const dim = Math.min(1 - (reducedMotion ? 0.78 : 0.15 + 0.4 * smooth(0.25, 0.5, p)) * smooth(0.92, 1.3, h) + 0.45 * smooth(0.88, 1, p), 1)
 
     // O planeta migra para o centro conforme o zoom cresce. De longe o buraco
     // negro fica à direita e abaixo; em pé, centralizado no terço superior.
@@ -283,16 +365,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     shared.uTime.value = time
     blackHole.uniforms.uDive.value = dive
 
-    if (dis !== shownDis) {
-      shownDis = dis
-      options.onDisintegrate(dis)
-    }
-
     if (oceanAlpha < 1) {
       renderer.setRenderTarget(sceneTarget)
       quad.material = blackHole
       renderer.render(quad, camera)
-      if (!reducedMotion && shared.uBurn.value < 1.42) renderer.render(dust, camera)
+      // Zoom adiantado: o anel saiu da tela e a poeira com ele
+      if (!reducedMotion && zoom < 6) renderer.render(dust, camera)
       // Com renderToScreen = false o bloom soma de volta no próprio alvo
       bloom.render(renderer, sceneTarget, sceneTarget, 0, false)
 
@@ -302,15 +380,6 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       quad.material = composite
       renderer.render(quad, camera)
 
-      if (dis > 0 && dis < 1) {
-        if (!sampled) sample()
-        const u = title.material.uniforms
-        hole.set(((RING.x - cx) * scale * view.y) + view.x / 2, view.y / 2 - (RING.y - cy) * scale * view.y)
-        u.uHoleR.value = RING_R * scale * view.y
-        u.uDis.value = dis
-        u.uTime.value = time
-        renderer.render(title, camera)
-      }
     }
 
     if (oceanAlpha > 0) {
@@ -324,6 +393,25 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       quad.material = blit
       renderer.render(quad, camera)
     }
+
+    hole.set((RING.x - cx) * scale * view.y + view.x / 2, view.y / 2 - (RING.y - cy) * scale * view.y)
+    holeR = RING_R * scale * view.y
+    if (reducedMotion) return
+
+    // Todas as leituras de layout antes da primeira escrita: intercalar forçaria
+    // um recálculo por elemento
+    const titleRect = options.title.getBoundingClientRect()
+    const dustRects = dissolvers.map((item) => item.el.getBoundingClientRect())
+    const orbitRects = options.orbit.map((row) => row.getBoundingClientRect())
+    const orbitLeft = options.orbit[0]?.offsetParent?.getBoundingClientRect().left ?? 0
+
+    if (dis !== shownDis) {
+      shownDis = dis
+      options.onDisintegrate(dis)
+    }
+    updateOrbit(orbitRects, orbitLeft)
+    if (dis > 0 && dis < 1) draw(title, dis, titleRect, time)
+    updateDust(dustRects, dt, time)
   }
 
   function frame(now: number) {
@@ -347,7 +435,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     mouse.y += (mouseTarget.y - mouse.y) * (1 - Math.exp(-3.7 * dt))
 
     if (dirty || moving || !reducedMotion) {
-      render(reducedMotion ? frozenTime : (now - startTime) / 1000)
+      render(reducedMotion ? frozenTime : (now - startTime) / 1000, dt)
       dirty = false
     }
 
@@ -391,6 +479,7 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   function onPointer(e: PointerEvent) {
     mouseTarget.set((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1))
+    pointer.set(e.clientX, e.clientY)
     schedule()
   }
 
@@ -412,14 +501,16 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     quad.material = material
     return renderer.compileAsync(quad, camera)
   })
-  Promise.all([...compile, renderer.compileAsync(dust, camera), renderer.compileAsync(title, camera), document.fonts.ready])
+  const firstPhoto = dissolvers.find((item) => item.photo)?.photo
+  const photoPrograms = firstPhoto ? [renderer.compileAsync(firstPhoto, camera)] : []
+  Promise.all([...compile, renderer.compileAsync(dust, camera), renderer.compileAsync(title.grains, camera), ...photoPrograms, document.fonts.ready])
     .then(() => {
       if (disposed) return
       ready = true
       startTime = lastTick = performance.now()
       p = targetP
       h = targetH
-      render(reducedMotion ? frozenTime : 0)
+      render(reducedMotion ? frozenTime : 0, 0)
       options.onReady()
       schedule()
     })
@@ -446,10 +537,13 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       sceneTarget.dispose()
       bloom.dispose()
       composite.dispose()
-      for (const mesh of [dust, title]) {
-        mesh.geometry.dispose()
-        mesh.material.dispose()
+      dust.geometry.dispose()
+      dust.material.dispose()
+      for (const item of [title, ...dissolvers]) {
+        item.dispose()
+        item.el.classList.remove('dusting')
       }
+      for (const row of options.orbit) row.removeAttribute('style')
       renderer.dispose()
     },
   }

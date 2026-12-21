@@ -40,13 +40,13 @@ export default function Contact() {
       />
 
       <div className="wrap reveal reveal-zoom relative" ref={content}>
-        <span className="label-mono mb-6 block text-accent">/ 07 — Contato</span>
         <h2 className="display-type mb-8 text-[clamp(30px,9vw,140px)]">
-          <span className="inline-block will-change-transform" ref={lineA}>
+          <span data-dust className="inline-block will-change-transform" ref={lineA}>
             Vamos
           </span>
           <br />
           <span
+            data-dust
             className="inline-block text-transparent will-change-transform [-webkit-text-stroke:1.5px_var(--color-ink)]"
             ref={lineB}
           >

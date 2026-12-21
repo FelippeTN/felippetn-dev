@@ -3,6 +3,25 @@ import { subscribeToScroll } from '../lib/scrollScheduler'
 import type { Engine } from '../scene/engine'
 
 /**
+ * Todo bloco de conteúdo fora do hero, um por um: cada parágrafo, título, item
+ * de lista, foto e botão se desfaz sozinho ao sair da tela. [data-dust] marca o
+ * que o seletor não alcança ou agrupa vários blocos em um.
+ */
+function dustBlocks() {
+  const blocks: HTMLElement[] = []
+  const found = document.querySelectorAll<HTMLElement>(
+    'main > :not(#top) :is([data-dust], h2, h3, h4, p, img, dl > div, li:not([data-orbit]), a)',
+  )
+  for (const el of found) {
+    // Contêiner de outros blocos não conta; filho de bloco já escolhido também não
+    if (!el.hasAttribute('data-dust') && el.querySelector('[data-dust], h3, p, img, dl')) continue
+    if (blocks.some((block) => block.contains(el))) continue
+    blocks.push(el)
+  }
+  return blocks
+}
+
+/**
  * Fundo fixo da home: buraco negro -> desintegração do hero -> zoom no planeta
  * -> chegada ao oceano.
  *
@@ -22,8 +41,7 @@ export default function SpaceCanvas() {
     const el = canvas.current
     const hero = document.getElementById('top')
     const title = hero?.querySelector<HTMLElement>('.hero-title')
-    const stage = hero?.querySelector<HTMLElement>('.hero-stage')
-    if (!root || !el || !hero || !title || !stage) return
+    if (!root || !el || !hero || !title) return
 
     let engine: Engine | null = null
     let cancelled = false
@@ -63,7 +81,8 @@ export default function SpaceCanvas() {
             reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
             coarse: window.matchMedia('(pointer: coarse)').matches,
             title,
-            stage,
+            dust: dustBlocks(),
+            orbit: [...document.querySelectorAll<HTMLElement>('[data-orbit]')],
             onDisintegrate: disintegrate,
             onReady: () => root.classList.add('is-live'),
             onFail: () => {

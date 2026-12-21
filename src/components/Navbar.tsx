@@ -209,8 +209,8 @@ export default function Navbar() {
           type="button"
           className="grid min-h-11 min-w-11 place-items-center rounded-full text-muted transition-colors duration-300 hover:text-ink focus-visible:text-ink aria-pressed:text-ink"
           aria-pressed={playing}
-          aria-label="Tema de Interestelar"
-          title="Tema de Interestelar"
+          aria-label="Música ambiente"
+          title="Música ambiente"
           onClick={() => {
             const audio = audioRef.current
             if (!audio) return
@@ -242,10 +242,12 @@ export default function Navbar() {
             )}
           </svg>
         </button>
-        {/* preload="none": os ~3 MB só baixam quando o som começa a tocar. */}
+        {/* preload="none": os ~2,5 MB só baixam quando o som começa a tocar.
+            Música: "Cosmic Navigation", de Synth-thetic, CC0 (domínio público)
+            https://opengameart.org/content/cosmic-navigation */}
         <audio
           ref={audioRef}
-          src="/audio/interstellar-theme.mp3"
+          src="/audio/cosmic-navigation.mp3"
           loop
           preload="none"
           onPlay={() => setPlaying(true)}

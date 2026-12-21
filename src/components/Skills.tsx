@@ -8,15 +8,13 @@ const { skills } = content
 
 type Category = (typeof skills.categories)[number]
 
-/* Painel editorial: número fantasma gigante, título display, pills escaneáveis */
+/* Painel de uma categoria: título e as tecnologias em texto corrido */
 function SkillPanel({
   category,
-  index,
   className = '',
   tilt = false,
 }: {
   category: Category
-  index: number
   className?: string
   tilt?: boolean
 }) {
@@ -25,21 +23,14 @@ function SkillPanel({
       className={`group relative flex flex-col justify-center ${className}`}
       {...(tilt ? { 'data-tilt': '' } : {})}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none select-none font-mono text-[clamp(80px,10vw,140px)] font-bold leading-[0.85] text-ink/[0.05] transition-colors duration-700 group-hover:text-accent/[0.08]"
-      >
-        {String(index + 1).padStart(2, '0')}
-      </span>
-      <span className="mt-2 h-px w-12 bg-accent transition-[width] duration-500 ease-out-expo group-hover:w-20" />
-      <h3 className="display-type mt-6 text-[clamp(24px,2.6vw,40px)]">{category.title}</h3>
-      <div className="mt-8 flex max-w-[560px] flex-wrap gap-2">
+      <h3 data-dust className="display-type text-[clamp(24px,2.6vw,40px)]">{category.title}</h3>
+      <ul data-dust className="mt-7 flex max-w-[34em] list-none flex-wrap gap-x-6 gap-y-2 text-[clamp(16px,1.25vw,19px)] leading-[1.5] text-muted">
         {category.skills.map((skill) => (
-          <span className="tag hover:border-line-strong hover:text-ink" key={skill}>
+          <li className="transition-colors duration-300 hover:text-accent" key={skill}>
             {skill}
-          </span>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   )
 }
@@ -57,14 +48,13 @@ function SkillsGrid() {
   const intro = useReveal<HTMLParagraphElement>()
 
   return (
-    <section className="relative py-[clamp(96px,14vh,160px)]" id="skills">
+    <section className="relative pb-[clamp(72px,12vh,140px)] pt-[max(120px,20vh)]" id="skills">
       <div className="wrap">
         <div
-          className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
+          className="reveal-head mb-[clamp(48px,8vh,80px)]"
           ref={head}
         >
-          <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{skills.title}</h2>
-          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
+          <h2 data-dust className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{skills.title}</h2>
         </div>
 
         <p
@@ -75,10 +65,9 @@ function SkillsGrid() {
         </p>
 
         <div className="reveal-stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-x-10 gap-y-12" ref={grid}>
-          {skills.categories.map((category, i) => (
+          {skills.categories.map((category) => (
             <SkillPanel
               category={category}
-              index={i}
               key={category.title}
               className="border-t border-line pt-7"
             />
@@ -99,38 +88,27 @@ function SkillsHorizontal() {
   return (
     <section className="relative" id="skills" ref={sectionRef}>
       <div className="sticky top-0 flex h-screen flex-col justify-center overflow-hidden">
-        {/* Rótulo fixo do topo, permanece enquanto os painéis deslizam */}
-        <div className="wrap pointer-events-none absolute inset-x-0 top-[max(88px,12vh)] flex items-baseline justify-between">
-          <span className="font-mono text-[12px] uppercase tracking-[0.22em] text-muted">
-            Habilidades
-          </span>
-          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
-        </div>
-
         {/* Trilha horizontal — translada via JS conforme o scroll */}
         <div
           className="h-scroll-track flex items-center gap-[clamp(40px,5vw,96px)] px-[clamp(40px,4.5vw,88px)] [@media(prefers-reduced-motion:no-preference)]:will-change-transform"
           ref={trackRef}
         >
           {/* Painel de introdução */}
-          <div className="flex h-[clamp(360px,62vh,560px)] w-[clamp(300px,46vw,620px)] shrink-0 flex-col justify-center pr-4">
-            <h2 className="display-type text-[clamp(40px,5.4vw,80px)]">{skills.title}</h2>
+          <div className="flex h-[clamp(360px,62vh,560px)] w-[clamp(300px,56vw,920px)] shrink-0 flex-col justify-center pr-4">
+            <h2 data-dust className="display-type text-[clamp(40px,5.4vw,80px)]">{skills.title}</h2>
             <p className="mt-6 max-w-[460px] text-[clamp(16px,1.8vw,20px)] leading-[1.55] text-muted">
               {skills.description}
             </p>
-            <div className="mt-10 flex items-center gap-3 font-mono text-[12px] uppercase tracking-[0.18em] text-muted">
-              <span className="animate-nudge-x text-accent">→</span>
-              Role para o lado
-              <span className="text-ink/40">·</span>
-              <span>{total} categorias</span>
-            </div>
+            <p className="mt-10 flex items-center gap-3 text-base text-ink-soft">
+              Role para ver as {total} categorias
+              <span aria-hidden="true" className="animate-nudge-x text-accent">→</span>
+            </p>
           </div>
 
           {/* Painéis de categoria — largura proporcional ao conteúdo */}
-          {skills.categories.map((category, i) => (
+          {skills.categories.map((category) => (
             <SkillPanel
               category={category}
-              index={i}
               key={category.title}
               tilt
               className={`h-[clamp(360px,62vh,560px)] shrink-0 [backface-visibility:hidden] ${panelWidth(category)}`}

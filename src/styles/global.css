@@ -251,11 +251,51 @@
 
    --dis (0..1) vem do motor da cena, no ritmo dela. A máscara apaga as letras
    da direita para a esquerda na mesma frente em que as partículas nascem
-   (ver createTitle em scene/particles.ts: as duas contas têm que bater). */
+   (ver releaseAt em scene/particles.ts: as duas contas têm que bater).
 
-.is-dissolving .hero-title {
+   O mesmo vale para todo bloco de conteúdo que sai pelo topo (.dusting). Com
+   foco de teclado ele fica visível, mesmo na faixa de saída. */
+
+/* A máscara mede pela caixa: ela precisa acabar onde o texto acaba */
+:is(h2, h3, h4)[data-dust] {
+  width: fit-content;
+}
+
+.is-dissolving .hero-title,
+.dusting:not(img, :focus-visible, :focus-visible *) {
   --front: calc(106% - var(--dis) / 0.5 * 112%);
   mask-image: linear-gradient(90deg, #000 calc(var(--front) - 5%), transparent var(--front));
+}
+
+/* A foto é desenhada pela cena; o <img> fica para leitor de tela e fallback */
+img.dusting {
+  opacity: 0;
+}
+
+/* ============ Lista em órbita (Sobre) ============ */
+
+.orbit-row {
+  width: min(100%, 720px);
+  padding-block: clamp(36px, 7vh, 72px);
+}
+
+.space-bg.is-live ~ main .orbit-row > p {
+  opacity: calc(0.6 + 0.4 * var(--lit, 1));
+}
+.space-bg.is-live ~ main .orbit-row > h3 {
+  color: color-mix(in oklab, var(--color-ink) calc(var(--lit, 1) * 100%), var(--color-muted-deep));
+}
+
+/* Mesma condição de updateOrbit: o texto encosta no anel pela direita */
+@media (min-width: 1000px) and (min-aspect-ratio: 6/5) and (prefers-reduced-motion: no-preference) {
+  .space-bg.is-live ~ main .orbit-row {
+    width: min(54vw, 1000px);
+    padding-block: 11vh;
+    text-align: right;
+  }
+  .space-bg.is-live ~ main .orbit-row > * {
+    margin-left: auto;
+  }
 }
 
 /* O teclado traz de volta o que o scroll apagou. Por filter, e não opacity: a
@@ -326,23 +366,6 @@
 @utility h-scroll-track {
   backface-visibility: hidden;
   transform: translateZ(0);
-}
-
-/* Painel sobre a cena: vidro escuro com a borda acesa no alto, à direita, de
-   onde vem a luz do disco. Sem backdrop-filter de propósito: o canvas muda a
-   cada quadro e o desfoque seria recalculado junto. */
-@utility panel {
-  border: 1px solid transparent;
-  background:
-    linear-gradient(rgba(12, 9, 7, 0.84), rgba(12, 9, 7, 0.84)) padding-box,
-    linear-gradient(to bottom left, rgba(232, 162, 92, 0.6), rgba(61, 50, 41, 0.7) 38%, rgba(36, 29, 23, 0.6)) border-box,
-    var(--color-bg) padding-box;
-  transition: box-shadow 0.5s var(--ease-out-expo);
-
-  &:hover,
-  &:focus-visible {
-    box-shadow: 0 0 44px -12px var(--color-accent-glow);
-  }
 }
 
 /* Linha de lista que acende pelo lado do disco */
@@ -432,31 +455,14 @@
   transform: translateY(12px) scale(0.994);
 }
 
-/* ---- Cabeçalho de seção: o contador chega logo atrás do título ---- */
+/* ---- Cabeçalho de seção ---- */
 
 .reveal-head > * {
-  transition:
-    opacity 0.55s var(--ease-out-expo),
-    transform 0.55s var(--ease-out-expo);
-}
-.reveal-head > span {
-  transition-delay: 0.08s;
+  transition: opacity 0.55s var(--ease-out-expo);
 }
 .reveal-head.reveal-armed:not(.in) > * {
   opacity: 0;
   transform: translateY(14px);
-}
-
-/* O título se condensa da esquerda para a direita: a máscara do hero ao
-   contrário. Como animação, e não estado final, ela some ao terminar e não
-   corta acentos que passam da linha. */
-@keyframes condense {
-  from { mask: linear-gradient(90deg, #000 45%, transparent 55%) 100% 0 / 230% 100%; }
-  99.9% { mask: linear-gradient(90deg, #000 45%, transparent 55%) 0 0 / 230% 100%; }
-}
-
-.reveal-head.reveal-armed.in > h2 {
-  animation: condense 0.9s var(--ease-premium) backwards;
 }
 
 /* ---- Stagger: só onde o conteúdo é mesmo uma lista (cards, vagas, projetos).
