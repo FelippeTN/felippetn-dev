@@ -29,11 +29,11 @@ export default function Tcc() {
         <a
           ref={card}
           href="/tcc/"
-          className="reveal group block border border-line bg-bg-soft p-[clamp(20px,3vw,40px)] transition-colors duration-[400ms] ease-out-expo hover:border-line-strong focus-visible:border-line-strong"
+          className="reveal group block panel p-[clamp(20px,3vw,40px)] transition-colors duration-[400ms] ease-out-expo"
         >
           <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-[clamp(24px,4vw,56px)] max-[900px]:grid-cols-1">
             <div>
-              <span className="label-mono mb-4 block text-faint">{tccMeta.programa}</span>
+              <span className="label-mono mb-4 block text-muted-deep">{tccMeta.programa}</span>
               <p className="max-w-[560px] text-[clamp(15px,1.7vw,19px)] leading-[1.45] text-ink-soft">
                 Experimento controlado sobre agentes LLM: como o tamanho do toolset exposto, a
                 estratégia de recuperação e o mecanismo de invocação afetam acurácia, alucinação e

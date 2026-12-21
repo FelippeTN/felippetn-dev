@@ -94,12 +94,12 @@ function BentoCard({ feature, index }: { feature: Feature; index: number }) {
   return (
     <div
       ref={tilt}
-      className={`group relative overflow-hidden rounded-2xl border border-line bg-bg-soft p-8 transition-[border-color,background-color] duration-500 ease-out-expo will-change-transform hover:border-line-strong hover:bg-surface ${BENTO_SPANS[index % BENTO_SPANS.length]}`}
+      className={`group relative overflow-hidden panel rounded-2xl p-8 transition-[border-color,background-color] duration-500 ease-out-expo will-change-transform ${BENTO_SPANS[index % BENTO_SPANS.length]}`}
     >
       {/* Reflexo que segue o cursor (glare) */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 bg-[radial-gradient(360px_circle_at_var(--gx,50%)_var(--gy,50%),rgba(255,255,255,0.06),transparent_55%)]"
+        className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100 bg-[radial-gradient(360px_circle_at_var(--gx,50%)_var(--gy,50%),rgba(232,162,92,0.12),transparent_60%)]"
       />
       <span
         aria-hidden="true"
@@ -130,12 +130,6 @@ export default function About() {
         aria-hidden="true"
         className="pointer-events-none absolute left-0 top-[18%] h-px w-full origin-left bg-linear-to-r from-transparent via-accent/45 to-transparent [transform:scaleX(var(--scroll-reveal,0))]"
       />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[clamp(20px,5vw,96px)] top-[18%] select-none font-mono text-[clamp(80px,13vw,190px)] font-bold leading-none text-ink/[0.025] [transform:translate3d(0,var(--scroll-shift-md,0px),0)]"
-      >
-        01
-      </span>
 
       <div className="wrap">
         <div
@@ -143,7 +137,7 @@ export default function About() {
           ref={head}
         >
           <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{about.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 01</span>
+          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 01</span>
         </div>
 
         <div
@@ -173,7 +167,7 @@ export default function About() {
           </div>
 
           <figure
-            className="relative overflow-hidden rounded-2xl border border-line bg-bg-soft max-lg:max-w-[420px]"
+            className="relative overflow-hidden panel rounded-2xl max-lg:max-w-[420px]"
             style={{
               transform: 'translate3d(0, var(--scroll-shift-sm, 0px), 0)',
             }}

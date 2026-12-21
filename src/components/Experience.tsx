@@ -13,20 +13,13 @@ export default function Experience() {
 
   return (
     <section className="relative overflow-hidden py-[clamp(96px,14vh,160px)]" id="experiencia" ref={section}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[clamp(24px,6vw,120px)] top-[8%] select-none font-mono text-[clamp(90px,17vw,260px)] font-bold leading-none text-ink/[0.025] [transform:translate3d(0,var(--scroll-shift-md-neg,0px),0)]"
-      >
-        03
-      </span>
-
       <div className="wrap">
         <div
           className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
           ref={head}
         >
           <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{experience.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 03</span>
+          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 03</span>
         </div>
 
         <p
@@ -49,7 +42,7 @@ export default function Experience() {
           <div className="reveal-stagger relative flex flex-col" ref={list}>
             {experience.items.map((item) => (
               <article
-                className="group relative grid grid-cols-[220px_1fr] gap-[clamp(20px,4vw,64px)] border-b border-line py-[clamp(32px,5vh,56px)] pl-8 transition-colors duration-300 hover:bg-bg-soft/40 max-[760px]:grid-cols-1 max-[760px]:gap-4 lg:pl-0"
+                className="group relative grid grid-cols-[220px_1fr] gap-[clamp(20px,4vw,64px)] border-b border-line py-[clamp(32px,5vh,56px)] pl-8 row-glow max-[760px]:grid-cols-1 max-[760px]:gap-4 lg:pl-0"
                 key={`${item.title}-${item.company}`}
               >
                 <span
@@ -64,7 +57,7 @@ export default function Experience() {
                 </div>
 
                 <div>
-                  <h3 className="text-[clamp(20px,2.6vw,32px)] font-extrabold uppercase leading-[1.08] tracking-[-0.01em] [font-stretch:110%]">
+                  <h3 className="display-type text-[clamp(17px,2vw,27px)] leading-[1.15]">
                     {item.title}
                   </h3>
                   <p className="mt-1.5 text-[15px] font-medium text-ink-soft">{item.company}</p>

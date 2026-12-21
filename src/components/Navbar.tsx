@@ -117,13 +117,15 @@ export default function Navbar() {
     }
   }, [menuOpen])
 
+  // Sem backdrop-blur: desfocar um canvas que muda a cada quadro dobrava o
+  // tempo de quadro da rolagem.
   return (
     <>
       <header
-        className={`fixed left-1/2 z-[100] flex -translate-x-1/2 items-center overflow-hidden border transition-[top,width,height,border-radius,background-color,border-color,box-shadow,backdrop-filter] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed left-1/2 z-[100] flex -translate-x-1/2 items-center overflow-hidden border transition-[top,width,height,border-radius,background-color,border-color,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           scrolled || menuOpen
-            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/80 shadow-[0_24px_80px_rgba(0,0,0,0.38)] backdrop-blur-[18px]'
-            : 'top-[env(safe-area-inset-top)] h-[76px] w-full rounded-none border-transparent bg-transparent shadow-none backdrop-blur-0'
+            ? 'top-[calc(1rem+env(safe-area-inset-top))] h-[60px] w-[min(1120px,calc(100%-32px))] rounded-full border-line-strong bg-bg/90 shadow-[0_24px_80px_rgba(0,0,0,0.38)]'
+            : 'top-[env(safe-area-inset-top)] h-[76px] w-full rounded-none border-transparent bg-transparent shadow-none'
         }`}
       >
         <span
@@ -270,7 +272,7 @@ export default function Navbar() {
       <nav
         id="mobile-nav"
         aria-label="Navegação mobile"
-        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)] backdrop-blur-[18px] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
+        className={`fixed left-4 right-4 top-[calc(88px+env(safe-area-inset-top))] z-[99] rounded-2xl border border-line-strong bg-bg/95 p-3 shadow-[0_24px_80px_rgba(0,0,0,0.42)] transition-[opacity,transform,visibility] duration-300 min-[861px]:hidden ${
           menuOpen
             ? 'visible translate-y-0 opacity-100'
             : 'invisible pointer-events-none -translate-y-2 opacity-0'

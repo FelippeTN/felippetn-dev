@@ -193,8 +193,8 @@
   z-index: -1;
   pointer-events: none;
   background-color: var(--color-bg);
-  /* Primeiro quadro do shader (de longe, faixa deitada, anel completo),
-     pré-renderizado: o canvas entra por cima sem a imagem pular. */
+  /* Primeiro quadro do shader da cena, visto de longe,
+     pré-renderizado (scripts/poster.mjs): o canvas entra por cima sem a imagem pular. */
   background-image: image-set(
     url('/img/buraco-negro-longe-1280.avif') type('image/avif'),
     url('/img/buraco-negro-longe-1280.webp') type('image/webp'),
@@ -204,11 +204,17 @@
   background-position: center;
 }
 
-/* Em tela estreita o shader centra o buraco negro; o pôster foi renderizado
-   com ele à direita, então o recorte acompanha até ele. */
+/* Em pé o buraco negro fica centralizado no terço superior: outro pôster */
 @media (max-aspect-ratio: 3/4) {
   .space-bg {
-    background-position: 85% center;
+    background-image: image-set(
+      url('/img/buraco-negro-longe-retrato-780.avif') type('image/avif'),
+      url('/img/buraco-negro-longe-retrato-780.webp') type('image/webp'),
+      url('/img/buraco-negro-longe-retrato-780.jpg') type('image/jpeg')
+    );
+  }
+  .space-bg__scrim {
+    display: none;
   }
 }
 
@@ -216,7 +222,15 @@
   position: absolute;
   inset: 0;
   background: var(--color-bg);
-  opacity: calc(min(var(--space-p, 0) * 20, 1) * 0.62);
+  opacity: calc(clamp(0, (var(--hero-p, 0) - 0.9) * 2, 1) * 0.62);
+}
+
+/* Base escura sob o texto do hero. Só no pôster: com a cena no ar o shader faz
+   o mesmo, por baixo das partículas. */
+.space-bg__scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(5, 4, 3, 0.72) 0%, rgba(5, 4, 3, 0.35) 40%, transparent 65%);
 }
 
 .space-bg__canvas {
@@ -231,6 +245,26 @@
 
 .space-bg.is-live .space-bg__canvas {
   opacity: 1;
+}
+
+/* ============ Desintegração do hero ============
+
+   --dis (0..1) vem do motor da cena, no ritmo dela. A máscara apaga as letras
+   da direita para a esquerda na mesma frente em que as partículas nascem
+   (ver createTitle em scene/particles.ts: as duas contas têm que bater). */
+
+.is-dissolving .hero-title {
+  --front: calc(106% - var(--dis) / 0.5 * 112%);
+  mask-image: linear-gradient(90deg, #000 calc(var(--front) - 5%), transparent var(--front));
+}
+
+/* O teclado traz de volta o que o scroll apagou. Por filter, e não opacity: a
+   animação de entrada (rise) segura a opacidade, e cancelá-la a reiniciaria. */
+.is-dissolving .hero-fade:not(:focus-within) {
+  filter: opacity(clamp(0, 1 - (var(--dis) - 0.25) * 4, 1));
+}
+.is-gone .hero-fade:not(:focus-within) {
+  pointer-events: none;
 }
 
 /* ============ Utilities customizadas (primitivas repetidas) ============ */
@@ -292,6 +326,36 @@
 @utility h-scroll-track {
   backface-visibility: hidden;
   transform: translateZ(0);
+}
+
+/* Painel sobre a cena: vidro escuro com a borda acesa no alto, à direita, de
+   onde vem a luz do disco. Sem backdrop-filter de propósito: o canvas muda a
+   cada quadro e o desfoque seria recalculado junto. */
+@utility panel {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(rgba(12, 9, 7, 0.84), rgba(12, 9, 7, 0.84)) padding-box,
+    linear-gradient(to bottom left, rgba(232, 162, 92, 0.6), rgba(61, 50, 41, 0.7) 38%, rgba(36, 29, 23, 0.6)) border-box,
+    var(--color-bg) padding-box;
+  transition: box-shadow 0.5s var(--ease-out-expo);
+
+  &:hover,
+  &:focus-visible {
+    box-shadow: 0 0 44px -12px var(--color-accent-glow);
+  }
+}
+
+/* Linha de lista que acende pelo lado do disco */
+@utility row-glow {
+  background: linear-gradient(270deg, var(--color-accent-soft), transparent 70%) no-repeat right / 0% 100%;
+  transition:
+    background-size 0.6s var(--ease-out-expo),
+    padding 0.45s var(--ease-out-expo);
+
+  &:hover,
+  &:focus-visible {
+    background-size: 100% 100%;
+  }
 }
 
 /* Pill de tecnologia */
@@ -381,6 +445,18 @@
 .reveal-head.reveal-armed:not(.in) > * {
   opacity: 0;
   transform: translateY(14px);
+}
+
+/* O título se condensa da esquerda para a direita: a máscara do hero ao
+   contrário. Como animação, e não estado final, ela some ao terminar e não
+   corta acentos que passam da linha. */
+@keyframes condense {
+  from { mask: linear-gradient(90deg, #000 45%, transparent 55%) 100% 0 / 230% 100%; }
+  99.9% { mask: linear-gradient(90deg, #000 45%, transparent 55%) 0 0 / 230% 100%; }
+}
+
+.reveal-head.reveal-armed.in > h2 {
+  animation: condense 0.9s var(--ease-premium) backwards;
 }
 
 /* ---- Stagger: só onde o conteúdo é mesmo uma lista (cards, vagas, projetos).
@@ -524,12 +600,5 @@
   .tag {
     font-size: 10px;
     padding: 4px 9px;
-  }
-
-  .reveal,
-  .reveal-left,
-  .reveal-right,
-  .reveal-zoom {
-    transform: translateY(10px);
   }
 }

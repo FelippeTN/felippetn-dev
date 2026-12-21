@@ -64,7 +64,7 @@ function SkillsGrid() {
           ref={head}
         >
           <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{skills.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
+          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
         </div>
 
         <p
@@ -104,7 +104,7 @@ function SkillsHorizontal() {
           <span className="font-mono text-[12px] uppercase tracking-[0.22em] text-muted">
             Habilidades
           </span>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
+          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 02</span>
         </div>
 
         {/* Trilha horizontal — translada via JS conforme o scroll */}

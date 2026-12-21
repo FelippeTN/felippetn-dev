@@ -47,7 +47,7 @@ export default function Marquee() {
 
   return (
     <div
-      className="group flex select-none overflow-hidden border-y border-line bg-bg-soft py-[22px] max-[640px]:py-4"
+      className="group flex select-none overflow-hidden border-y border-line bg-bg/70 py-[22px] max-[640px]:py-4"
       ref={strip}
     >
       {track('a', false)}

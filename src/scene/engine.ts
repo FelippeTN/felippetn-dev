@@ -1,73 +1,62 @@
 import {
   Camera,
+  HalfFloatType,
   LinearFilter,
+  LinearSRGBColorSpace,
   Mesh,
-  NoColorSpace,
   PlaneGeometry,
   ShaderMaterial,
-  Texture,
   Vector2,
   WebGLRenderTarget,
   WebGLRenderer,
 } from 'three'
-import { blackHoleFragment, fullscreenVertex } from './blackHoleShader'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { blackHoleFragment, compositeFragment, fullscreenVertex } from './blackHoleShader'
 import { oceanFragment } from './oceanPlanetShader'
+import { createDust, createTitle, sampleTitle } from './particles'
 
 /**
  * Motor da cena de fundo.
  *
- * Três shaders em um único quad de tela cheia:
- *   1. buraco negro (foto + zoom + esfera procedural) direto no canvas;
- *   2. oceano, num render target (escala cai sozinha se ficar lento);
- *   3. cópia do render target por cima do canvas, com alpha.
+ * Ordem de cada quadro:
+ *   1. buraco negro + planeta e a poeira do disco, num alvo HDR;
+ *   2. bloom e composição no canvas (tonemap, escurecimento);
+ *   3. partículas do título, em resolução cheia;
+ *   4. oceano, no próprio render target, por cima e com alpha.
  *
- * O loop só existe enquanto há algo a fazer: o progresso ainda está
- * convergindo, o mouse se moveu ou a cena está animando. Na fase do buraco
- * negro a animação ambiente roda a 30fps; o oceano roda a 60fps. Aba oculta
- * cancela o loop.
+ * As escalas da cena e do oceano caem sozinhas se os quadros atrasarem. Aba
+ * oculta cancela o loop; com movimento reduzido ele só roda quando há scroll.
  */
 
 export type EngineOptions = {
   reducedMotion: boolean
   coarse: boolean
+  title: HTMLElement
+  stage: HTMLElement
+  /** 0..1: quanto do título já virou pó (suavizado, no ritmo da cena) */
+  onDisintegrate: (amount: number) => void
   onReady: () => void
   onFail: () => void
 }
 
 export type Engine = {
-  setProgress: (p: number) => void
+  /** `p`: página inteira, 0..1. `h`: hero, passa de 1 depois dele. */
+  setProgress: (p: number, h: number) => void
   dispose: () => void
 }
 
-// Medidas tiradas do master (2560x1440), em unidades de altura da imagem
-const IMG_ASPECT = 2560 / 1440
-const FOCUS = new Vector2((1115 / 2560 - 0.5) * IMG_ASPECT, 0.5 - 509 / 1440)
+// Composição da cena, em alturas de tela com zoom 1 e tela 16:9
+const IMG_ASPECT = 16 / 9
+const FOCUS = new Vector2(-0.1146, 0.1465)
 const PLANET_R = 25 / 1440
-// Anel de fótons medido na foto de 1280x720: centro (1129, 257), raio 237px
-const RING = new Vector2((1129 / 1280 - 0.5) * IMG_ASPECT, 0.5 - 257 / 720)
-const RING_R = 237 / 720
+const RING = new Vector2(0.679, 0.143)
+const RING_R = 0.329
 const ZOOM_MAX = 70
-// Abaixo de 1: o buraco negro começa longe, menor, sem ofuscar o hero
-const ZOOM_START = 0.7
 
 const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1)
 const smooth = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / (b - a))
   return t * t * (3 - 2 * t)
-}
-
-async function loadBitmap(coarse: boolean): Promise<ImageBitmap> {
-  const width = coarse || window.innerWidth * devicePixelRatio < 1600 ? 1280 : 2000
-  for (const ext of ['avif', 'webp', 'jpg']) {
-    try {
-      const res = await fetch(`/img/buraco-negro-${width}.${ext}`)
-      if (!res.ok) continue
-      return await createImageBitmap(await res.blob())
-    } catch {
-      // formato não suportado: tenta o próximo
-    }
-  }
-  throw new Error('imagem de fundo indisponível')
 }
 
 export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions): Engine {
@@ -88,37 +77,78 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     return { setProgress() {}, dispose() {} }
   }
 
-  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1 : 1.5)
+  // Bloom e cena precisam de alvo em ponto flutuante
+  if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) {
+    renderer.dispose()
+    options.onFail()
+    return { setProgress() {}, dispose() {} }
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 2 : 1.5)
   renderer.setPixelRatio(dpr)
   renderer.autoClear = false
+  // Os shaders já entregam a cor final da tela
+  renderer.outputColorSpace = LinearSRGBColorSpace
 
   const camera = new Camera()
   const geometry = new PlaneGeometry(2, 2)
   const res = new Vector2()
   const mouse = new Vector2()
 
+  // Uniforms da projeção: os mesmos objetos na cena e na poeira
+  const sceneRes = new Vector2()
+  const shared = {
+    uRes: { value: sceneRes },
+    uCenter: { value: new Vector2() },
+    uScale: { value: 1 },
+    uRing: { value: RING },
+    uRingR: { value: RING_R },
+    uCam: { value: new Vector2() },
+    uBurn: { value: 0 },
+    uTime: { value: 0 },
+  }
+
   const blackHole = new ShaderMaterial({
     vertexShader: fullscreenVertex,
     fragmentShader: blackHoleFragment,
     depthTest: false,
     depthWrite: false,
+    defines: coarse
+      ? { STEPS: 64, STEP_K: '0.14', DISK_OCT: 3 }
+      : { STEPS: 110, STEP_K: '0.09', DISK_OCT: 5 },
     uniforms: {
-      uTex: { value: null },
-      uRes: { value: res },
-      uImgAspect: { value: IMG_ASPECT },
+      ...shared,
       uFocus: { value: FOCUS },
       uPlanetR: { value: PLANET_R },
-      uRing: { value: RING },
-      uRingR: { value: RING_R },
-      uZoom: { value: ZOOM_START },
-      uFar: { value: 1 },
-      uSphere: { value: 0 },
       uDive: { value: 0 },
-      uDim: { value: 1 },
-      uTime: { value: 0 },
-      uMouse: { value: mouse },
     },
   })
+
+  const sceneTarget = new WebGLRenderTarget(1, 1, {
+    type: HalfFloatType,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    depthBuffer: false,
+    stencilBuffer: false,
+  })
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.2, 0.5, 0.7)
+  bloom.renderToScreen = false
+
+  const composite = new ShaderMaterial({
+    vertexShader: fullscreenVertex,
+    fragmentShader: compositeFragment,
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { uTex: { value: sceneTarget.texture }, uDim: { value: 1 }, uScrim: { value: 1 } },
+  })
+
+  const dust = createDust(coarse ? 12000 : 40000, shared)
+  const title = createTitle()
+  const view = new Vector2()
+  const hole = new Vector2()
+  title.material.uniforms.uView.value = view
+  title.material.uniforms.uHole.value = hole
+  title.material.uniforms.uDpr.value = dpr
 
   const oceanRes = new Vector2()
   const ocean = new ShaderMaterial({
@@ -148,7 +178,11 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       uniform sampler2D uTex;
       uniform float uAlpha;
       varying vec2 vUv;
-      void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, uAlpha); }
+      void main() {
+        // Entardecer: segura os médios para o texto por cima passar de 4.5:1
+        vec3 col = texture2D(uTex, vUv).rgb;
+        gl_FragColor = vec4(pow(col, vec3(1.5)) * 0.66, uAlpha);
+      }
     `,
     transparent: true,
     depthTest: false,
@@ -159,59 +193,124 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
   const quad = new Mesh(geometry, blackHole)
   quad.frustumCulled = false
 
-  // Escala do oceano: abaixa sozinha se os frames ficarem lentos
+  // Escalas de resolução: abaixam sozinhas se os quadros ficarem lentos
+  let sceneScale = coarse ? 0.6 : 1
   let oceanScale = coarse ? 0.5 : 1
-  let texture: Texture | null = null
+  let zoomStart = 0.7
+  let ready = false
   let disposed = false
+  let sampled = false
 
   function resize() {
     const w = window.innerWidth
     const h = window.innerHeight
+    view.set(w, h)
     renderer.setSize(w, h, false)
     renderer.getDrawingBufferSize(res)
+    sceneRes.set(Math.max(1, Math.round(res.x * sceneScale)), Math.max(1, Math.round(res.y * sceneScale)))
+    sceneTarget.setSize(sceneRes.x, sceneRes.y)
+    bloom.setSize(sceneRes.x, sceneRes.y)
     oceanRes.set(Math.max(1, Math.round(res.x * oceanScale)), Math.max(1, Math.round(res.y * oceanScale)))
     target.setSize(oceanRes.x, oceanRes.y)
     dirty = true
     schedule()
   }
 
+  function onResize() {
+    // O título muda de tamanho junto: as amostras velhas não servem mais
+    sampled = false
+    resize()
+  }
+
+  function sample() {
+    const result = sampleTitle(options.title, options.stage, coarse ? 15000 : 60000)
+    if (!result) return
+    title.geometry.dispose()
+    title.geometry = result.geometry
+    title.material.uniforms.uStep.value = result.step
+    sampled = true
+  }
+
   // ---- Estado ----
   let targetP = 0
   let p = 0
+  let targetH = 0
+  let h = 0
+  let shownDis = 0
   const mouseTarget = new Vector2()
   let dirty = true
   let raf = 0
-  let lastRender = 0
   let startTime = performance.now()
   // Movimento reduzido: um frame parado do mar
   const frozenTime = 6.2
 
   // Janela de medição para a qualidade adaptativa
   let slowFrames = 0
-  let sampled = 0
+  let measured = 0
   let lastFrameAt = 0
+  let lastTick = 0
 
   function render(time: number) {
+    const aspect = view.x / view.y
+    // 0 em tela larga, 1 em celular em pé
+    const portrait = 1 - smooth(0.75, 1.3, aspect)
+    zoomStart = 0.7 - 0.17 * portrait
+
     const zp = clamp01(p / 0.9)
-    const zoom = ZOOM_START * Math.exp(Math.log(ZOOM_MAX / ZOOM_START) * Math.pow(zp, 1.8))
+    const zoom = zoomStart * Math.exp(Math.log(ZOOM_MAX / zoomStart) * Math.pow(zp, 1.8))
+    const far = clamp01((1 - zoom) / (1 - zoomStart))
     const dive = smooth(0.88, 1, p)
     const oceanAlpha = smooth(0.5, 1, dive)
 
-    // Legibilidade: claro no hero, escuro sob o conteúdo, claro de novo no fim
-    const dim = 1 - 0.62 * smooth(0.0, 0.05, p) + 0.5 * smooth(0.72, 0.9, p)
+    const dis = reducedMotion ? 0 : clamp01(h)
+    // Claro no hero, escuro sob o conteúdo, claro de novo no fim. Com movimento
+    // reduzido o disco não se desfaz, então escurece mais
+    const dim = Math.min(1 - (reducedMotion ? 0.78 : 0.55) * smooth(0.92, 1.3, h) + 0.45 * smooth(0.88, 1, p), 1)
 
-    const u = blackHole.uniforms
-    u.uZoom.value = zoom
-    u.uFar.value = clamp01((1 - zoom) / (1 - ZOOM_START))
-    u.uSphere.value = smooth(1.4, 4, zoom)
-    u.uDive.value = dive
-    u.uDim.value = Math.min(dim, 1)
-    u.uTime.value = time
+    // O planeta migra para o centro conforme o zoom cresce. De longe o buraco
+    // negro fica à direita e abaixo; em pé, centralizado no terço superior.
+    const w = 1 - Math.pow(Math.max(zoom, 1), -1.5)
+    const cx = FOCUS.x * w + (RING.x - 0.6 * (1 - portrait)) * far + (mouse.x * 0.012) / zoom
+    const cy = FOCUS.y * w + (RING.y + 0.15 - 0.51 * portrait) * far + (mouse.y * 0.008) / zoom
+    shared.uCenter.value.set(cx, cy)
+    const scale = Math.max(aspect / IMG_ASPECT, 1) * zoom
+    shared.uScale.value = scale
+    shared.uCam.value.set(
+      mouse.x * 0.22 + 0.05 * Math.sin(time * 0.11),
+      0.17 + mouse.y * 0.07 + 0.018 * Math.sin(time * 0.17),
+    )
+    shared.uBurn.value = 1.42 * smooth(0.42, 1, dis)
+    shared.uTime.value = time
+    blackHole.uniforms.uDive.value = dive
+
+    if (dis !== shownDis) {
+      shownDis = dis
+      options.onDisintegrate(dis)
+    }
 
     if (oceanAlpha < 1) {
+      renderer.setRenderTarget(sceneTarget)
       quad.material = blackHole
-      renderer.setRenderTarget(null)
       renderer.render(quad, camera)
+      if (!reducedMotion && shared.uBurn.value < 1.42) renderer.render(dust, camera)
+      // Com renderToScreen = false o bloom soma de volta no próprio alvo
+      bloom.render(renderer, sceneTarget, sceneTarget, 0, false)
+
+      renderer.setRenderTarget(null)
+      composite.uniforms.uDim.value = dim
+      composite.uniforms.uScrim.value = (1 - portrait) * (1 - smooth(0.1, 0.8, h))
+      quad.material = composite
+      renderer.render(quad, camera)
+
+      if (dis > 0 && dis < 1) {
+        if (!sampled) sample()
+        const u = title.material.uniforms
+        hole.set(((RING.x - cx) * scale * view.y) + view.x / 2, view.y / 2 - (RING.y - cy) * scale * view.y)
+        u.uHoleR.value = RING_R * scale * view.y
+        u.uDis.value = dis
+        u.uTime.value = time
+        renderer.render(title, camera)
+      }
     }
 
     if (oceanAlpha > 0) {
@@ -229,46 +328,47 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
 
   function frame(now: number) {
     raf = 0
-    if (disposed || !texture) return
+    if (disposed || !ready) return
+
+    // Suavização por tempo, não por quadro: igual em 60, 120 ou 144 Hz
+    const dt = Math.min((now - lastTick) / 1000, 0.05)
+    lastTick = now
+    const ease = reducedMotion ? 1 : 1 - Math.exp(-6.5 * dt)
 
     const prevP = p
-    p += (targetP - p) * (reducedMotion ? 1 : 0.1)
+    const prevH = h
+    p += (targetP - p) * ease
+    h += (targetH - h) * ease
     if (Math.abs(targetP - p) < 1e-4) p = targetP
-    const moving = p !== prevP
+    if (Math.abs(targetH - h) < 1e-4) h = targetH
+    const moving = p !== prevP || h !== prevH
 
-    mouse.x += (mouseTarget.x - mouse.x) * 0.06
-    mouse.y += (mouseTarget.y - mouse.y) * 0.06
-    const mouseMoving = Math.abs(mouseTarget.x - mouse.x) + Math.abs(mouseTarget.y - mouse.y) > 1e-3
+    mouse.x += (mouseTarget.x - mouse.x) * (1 - Math.exp(-3.7 * dt))
+    mouse.y += (mouseTarget.y - mouse.y) * (1 - Math.exp(-3.7 * dt))
 
-    const oceanOn = smooth(0.88, 1, p) > 0
-    const animating = !reducedMotion
-    // Buraco negro: ambiente a 30fps. Oceano: todo frame.
-    const interval = oceanOn ? 0 : 1000 / 30
-    const due = now - lastRender >= interval - 1
-
-    if (dirty || moving || mouseMoving || (animating && due)) {
-      const time = reducedMotion ? frozenTime : (now - startTime) / 1000
-      render(time)
-      lastRender = now
+    if (dirty || moving || !reducedMotion) {
+      render(reducedMotion ? frozenTime : (now - startTime) / 1000)
       dirty = false
-
-      if (oceanOn && animating) adapt(now)
     }
 
-    if (animating || moving || mouseMoving) schedule()
+    if (!reducedMotion) {
+      adapt(now)
+      schedule()
+    } else if (p !== targetP || h !== targetH) schedule()
   }
 
   function adapt(now: number) {
     if (lastFrameAt) {
       if (now - lastFrameAt > 24) slowFrames++
-      sampled++
-      if (sampled >= 60) {
-        if (slowFrames > 30 && oceanScale > 0.4) {
-          oceanScale = Math.max(0.35, oceanScale - 0.2)
+      measured++
+      if (measured >= 60) {
+        if (slowFrames > 30) {
+          if (smooth(0.88, 1, p) > 0) oceanScale = Math.max(0.35, oceanScale - 0.2)
+          else sceneScale = Math.max(0.35, sceneScale - 0.2)
           resize()
         }
         slowFrames = 0
-        sampled = 0
+        measured = 0
       }
     }
     lastFrameAt = now
@@ -299,32 +399,26 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     options.onFail()
   }
 
-  window.addEventListener('resize', resize, { passive: true })
+  window.addEventListener('resize', onResize, { passive: true })
   document.addEventListener('visibilitychange', onVisibility)
   canvas.addEventListener('webglcontextlost', onContextLost)
   if (!coarse && !reducedMotion) window.addEventListener('pointermove', onPointer, { passive: true })
 
   resize()
 
-  loadBitmap(coarse)
-    .then((bitmap) => {
-      if (disposed) {
-        bitmap.close()
-        return
-      }
-      texture = new Texture(bitmap)
-      texture.flipY = false
-      texture.generateMipmaps = false
-      texture.minFilter = LinearFilter
-      texture.magFilter = LinearFilter
-      texture.colorSpace = NoColorSpace
-      texture.needsUpdate = true
-      blackHole.uniforms.uTex.value = texture
-
-      // Compila os shaders antes do primeiro frame visível
-      renderer.compile(quad, camera)
-      startTime = performance.now()
-      dirty = true
+  // Compila tudo antes do primeiro quadro, em paralelo quando o driver permite.
+  // Fontes prontas: a amostragem do título mede as letras de verdade.
+  const compile = [blackHole, composite, ocean, blit].map((material) => {
+    quad.material = material
+    return renderer.compileAsync(quad, camera)
+  })
+  Promise.all([...compile, renderer.compileAsync(dust, camera), renderer.compileAsync(title, camera), document.fonts.ready])
+    .then(() => {
+      if (disposed) return
+      ready = true
+      startTime = lastTick = performance.now()
+      p = targetP
+      h = targetH
       render(reducedMotion ? frozenTime : 0)
       options.onReady()
       schedule()
@@ -332,14 +426,15 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
     .catch(() => options.onFail())
 
   return {
-    setProgress(value: number) {
-      targetP = clamp01(value)
+    setProgress(page: number, hero: number) {
+      targetP = clamp01(page)
+      targetH = Math.min(Math.max(hero, 0), 2)
       schedule()
     },
     dispose() {
       disposed = true
       cancelAnimationFrame(raf)
-      window.removeEventListener('resize', resize)
+      window.removeEventListener('resize', onResize)
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       window.removeEventListener('pointermove', onPointer)
@@ -348,9 +443,12 @@ export function createEngine(canvas: HTMLCanvasElement, options: EngineOptions):
       ocean.dispose()
       blit.dispose()
       target.dispose()
-      if (texture) {
-        ;(texture.image as ImageBitmap).close?.()
-        texture.dispose()
+      sceneTarget.dispose()
+      bloom.dispose()
+      composite.dispose()
+      for (const mesh of [dust, title]) {
+        mesh.geometry.dispose()
+        mesh.material.dispose()
       }
       renderer.dispose()
     },

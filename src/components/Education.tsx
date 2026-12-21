@@ -26,20 +26,13 @@ export default function Education() {
 
   return (
     <section className="relative overflow-hidden py-[clamp(96px,14vh,160px)]" id="formacao" ref={section}>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-[clamp(20px,5vw,96px)] top-[12%] select-none font-mono text-[clamp(80px,14vw,220px)] font-bold leading-none text-ink/[0.025] [transform:translate3d(0,var(--scroll-shift-sm,0px),0)]"
-      >
-        04
-      </span>
-
       <div className="wrap">
         <div
           className="reveal-head mb-[clamp(48px,8vh,80px)] flex items-baseline justify-between gap-6 max-[640px]:flex-col-reverse max-[640px]:items-start max-[640px]:gap-2"
           ref={head}
         >
           <h2 className="display-type -ml-[0.03em] text-[clamp(24px,6vw,88px)]">{education.title}</h2>
-          <span className="font-mono text-[13px] tracking-[0.2em] text-accent">/ 04</span>
+          <span className="shrink-0 font-mono text-[13px] tracking-[0.2em] text-accent">/ 04</span>
         </div>
 
         <p
